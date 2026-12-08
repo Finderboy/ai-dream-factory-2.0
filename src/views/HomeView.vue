@@ -1,352 +1,281 @@
 <template>
   <div class="home">
-    <!-- 顶部三个 Banner -->
-    <div class="banner-row">
-      <div class="banner banner-role" @click="go('video-role')">
-        <div class="banner-text">
-          <h3>AI人物角色定制</h3>
-          <p>上传人物视频等，定制您的专属AI人物形象</p>
-          <span class="banner-arrow">→</span>
-        </div>
-        <div class="banner-figure figure-role">👩🏻‍💼</div>
-      </div>
-
-      <div class="banner banner-batch" @click="go('ai-flow-video')">
-        <div class="banner-text">
-          <h3>批量AI视频创作</h3>
-          <p>5种视频创作场景，自动化批量完成AI视频创作</p>
-          <span class="banner-arrow">→</span>
-        </div>
-        <div class="banner-figure figure-batch">
-          <div class="play">▶</div>
-          <div class="faces">
-            <span>🧑🏻</span><span>👩🏻</span><span>👨🏽</span><span>👩🏼</span>
-          </div>
+    <!-- 欢迎 + 账户卡片 -->
+    <div class="welcome-card">
+      <div class="wc-left">
+        <div class="wc-greeting">下午好，星耀传媒 <span class="wave">👋</span></div>
+        <div class="wc-sub">今天也要高效创作呀～ 从提示词开始，一键批量生成你的 AI 视频。</div>
+        <div class="wc-chips">
+          <span class="wc-chip"><CheckCircleFilled /> 企业专业版</span>
+          <span class="wc-chip"><SafetyCertificateFilled /> 已实名认证</span>
+          <span class="wc-chip"><ThunderboltFilled /> 算力充足</span>
         </div>
       </div>
-
-      <div class="banner banner-matrix" @click="go('video-publish')">
-        <div class="banner-text">
-          <h3>AI矩阵营销</h3>
-          <p>发布到抖音\快手\视频号等主流平台，AI视频批量营销</p>
-          <span class="banner-arrow">→</span>
-        </div>
-        <div class="banner-figure figure-matrix">
-          <span class="social s1">f</span>
-          <span class="social s2">▶</span>
-          <span class="social s3">♫</span>
-          <span class="social s4">K</span>
+      <div class="wc-right">
+        <div class="wc-ring">
+          <a-progress type="circle" :percent="74" :size="112" strokeColor="#9b7bff" trailColor="#efeaff">
+            <template #format="percent"><span class="ring-num">{{ percent }}<small>%</small></span></template>
+          </a-progress>
+          <div class="ring-label">本月算力使用</div>
         </div>
       </div>
     </div>
 
-    <!-- AI公共人物形象 -->
-    <div class="people-section">
-      <div class="section-head">
-        <h2>AI公共人物形象</h2>
-        <a class="more-link" @click="go('video-role')">AI公共人物形象库 &gt;</a>
-      </div>
+    <!-- 数据概览 -->
+    <div class="stat-grid">
+      <StatCard label="剩余算力" :value="accountInfo.points.toLocaleString()" suffix="点" hint="本月已用 37,400" color="#7c5cff" icon="thunderbolt" />
+      <StatCard label="创作中任务" value="2" suffix="个" hint="1 个排队中" color="#ff9e5e" icon="video" />
+      <StatCard label="本月成片" value="48" suffix="条" hint="较上月 +12" color="#4fc3a1" icon="check" />
+      <StatCard label="视频集总数" value="6" suffix="个" hint="含 2 个漫剧长片" color="#ff7a9c" icon="folder" />
+    </div>
 
-      <div class="tabs">
-        <button
-          v-for="tab in tabs"
-          :key="tab"
-          class="tab"
-          :class="{ active: activeTab === tab }"
-          @click="activeTab = tab"
-        >
-          {{ tab }}
-        </button>
+    <!-- 快捷入口 -->
+    <div class="section-card">
+      <div class="section-title">
+        <h2>快捷入口</h2>
+        <span class="section-hint">常用功能，一步直达</span>
       </div>
-
-      <div class="people-row">
-        <div v-for="person in people" :key="person.id" class="person-card">
-          <div class="person-photo" :style="{ background: person.bg }">
-            <span class="avatar">{{ person.emoji }}</span>
+      <div class="quick-grid">
+        <div v-for="q in quickEntries" :key="q.key" class="quick-card" @click="go(q.route)">
+          <div class="qc-icon" :style="{ background: q.color + '1a', color: q.color }">
+            <component :is="iconMap[q.icon]" />
           </div>
-          <div class="person-meta">
-            <span class="person-name">{{ person.name }}</span>
-            <a class="view-btn" @click="go('video-role')">查看</a>
+          <div class="qc-text">
+            <div class="qc-title">{{ q.title }}</div>
+            <div class="qc-desc">{{ q.desc }}</div>
           </div>
+          <RightOutlined class="qc-arrow" />
         </div>
-        <button class="next-btn" aria-label="下一组" @click="nextGroup">
-          ›
-        </button>
       </div>
     </div>
+
+    <!-- 流程引导 -->
+    <div class="section-card">
+      <div class="section-title">
+        <h2>创作流程引导</h2>
+        <span class="section-hint">从灵感到成片，六步走完</span>
+      </div>
+      <div class="flow-line">
+        <template v-for="(step, i) in flowSteps" :key="step.title">
+          <div class="flow-step" @click="go(step.route)">
+            <div class="fs-index">{{ i + 1 }}</div>
+            <div class="fs-name">{{ step.title }}</div>
+            <div class="fs-desc">{{ step.desc }}</div>
+          </div>
+          <div v-if="i < flowSteps.length - 1" class="flow-arrow"><RightOutlined /></div>
+        </template>
+      </div>
+    </div>
+
+    <!-- 最近任务 + 最近发布 -->
+    <a-row :gutter="16" class="bottom-row">
+      <a-col :span="14">
+        <div class="section-card tight">
+          <div class="section-title">
+            <h2>最近创作任务</h2>
+            <a class="link" @click="go('/records')">查看全部 &gt;</a>
+          </div>
+          <a-list :data-source="createTasks.slice(0, 4)" size="small">
+            <template #renderItem="{ item }">
+              <a-list-item>
+                <a-list-item-meta>
+                  <template #avatar><div class="task-avatar">🎬</div></template>
+                  <template #title><span class="task-name">{{ item.name }}</span></template>
+                  <template #description><span class="task-time">{{ item.id }} · {{ item.time }}</span></template>
+                </a-list-item-meta>
+                <div class="task-right">
+                  <a-tag :color="taskStatusMap[item.status].color">{{ taskStatusMap[item.status].text }}</a-tag>
+                  <a-progress v-if="item.status === 'running'" :percent="item.progress" :showInfo="false" class="task-progress" strokeColor="#7c5cff" />
+                </div>
+              </a-list-item>
+            </template>
+          </a-list>
+        </div>
+      </a-col>
+      <a-col :span="10">
+        <div class="section-card tight">
+          <div class="section-title">
+            <h2>最近发布</h2>
+            <a class="link" @click="go('/publish-records')">查看全部 &gt;</a>
+          </div>
+          <div class="recent-list">
+            <div v-for="r in publishRecords.slice(0, 4)" :key="r.id" class="recent-item">
+              <div class="ri-platform" :style="{ background: platformColor(r.platform) }">{{ platformIcon(r.platform) }}</div>
+              <div class="ri-body">
+                <div class="ri-title">{{ r.video }}</div>
+                <div class="ri-sub">{{ r.account }} · {{ r.time.slice(5, 16) }}</div>
+              </div>
+              <a-tag :color="publishStatusMap[r.status].color" class="ri-tag">{{ publishStatusMap[r.status].text }}</a-tag>
+            </div>
+          </div>
+        </div>
+      </a-col>
+    </a-row>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  CheckCircleFilled,
+  SafetyCertificateFilled,
+  ThunderboltFilled,
+  RightOutlined,
+  BulbOutlined,
+  PictureOutlined,
+  ThunderboltOutlined,
+  RocketOutlined
+} from '@ant-design/icons-vue'
+import StatCard from '../components/StatCard.vue'
+import {
+  accountInfo,
+  quickEntries,
+  flowSteps,
+  createTasks,
+  taskStatusMap,
+  publishRecords,
+  publishStatusMap
+} from '../data/mock'
 
 const router = useRouter()
-const go = (name) => router.push({ name })
-
-const tabs = ['全部', '青年女性', '中年女性', '老年女性', '青年男性', '中年男性', '老年男性']
-const activeTab = ref('全部')
-
-const allPeople = [
-  { id: 1, name: '智青', emoji: '🧑🏻‍💼', bg: 'linear-gradient(160deg,#e8eef5,#c7d4e2)' },
-  { id: 2, name: '明远', emoji: '👨🏻', bg: 'linear-gradient(160deg,#f0e6d8,#d9c3a5)' },
-  { id: 3, name: '慧兰', emoji: '👩🏻', bg: 'linear-gradient(160deg,#f7e0d8,#e8b7a6)' },
-  { id: 4, name: '淑芬', emoji: '👩🏼', bg: 'linear-gradient(160deg,#e6e9f2,#c9cfe0)' },
-  { id: 5, name: '雅雯', emoji: '👩🏻‍🦰', bg: 'linear-gradient(160deg,#e9e6de,#cfc9ba)' },
-  { id: 6, name: '静怡', emoji: '👩🏽', bg: 'linear-gradient(160deg,#e3efe8,#bfd9c8)' },
-  { id: 7, name: '建国', emoji: '👨🏼‍💼', bg: 'linear-gradient(160deg,#e8e4da,#ccc5b4)' },
-  { id: 8, name: '志强', emoji: '👨🏻‍💼', bg: 'linear-gradient(160deg,#e2e7ef,#c0cbdb)' },
-  { id: 9, name: '思远', emoji: '🧑🏽‍💼', bg: 'linear-gradient(160deg,#eae6e0,#d2c9bc)' },
-  { id: 10, name: '文博', emoji: '👨🏻‍🦱', bg: 'linear-gradient(160deg,#e6e9e4,#c6cdc1)' }
-]
-
-const offset = ref(0)
-const people = computed(() => {
-  const n = 9
-  const list = []
-  for (let i = 0; i < n; i++) {
-    list.push(allPeople[(offset.value + i) % allPeople.length])
-  }
-  return list
-})
-const nextGroup = () => (offset.value = (offset.value + 1) % allPeople.length)
+const go = (path) => router.push(path)
+const iconMap = {
+  bulb: BulbOutlined,
+  scene: PictureOutlined,
+  thunderbolt: ThunderboltOutlined,
+  rocket: RocketOutlined
+}
+const platformIcon = (p) => ({ 抖音: '♪', 快手: 'K', 视频号: '视', 小红书: '红' }[p] || '·')
+const platformColor = (p) => ({ 抖音: '#161823', 快手: '#ff6600', 视频号: '#07c160', 小红书: '#ff2442' }[p] || '#999')
 </script>
 
 <style scoped>
-.home {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-.banner-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-.banner {
-  position: relative;
-  height: 132px;
-  border-radius: 12px;
-  padding: 22px 24px;
-  overflow: hidden;
-  cursor: pointer;
+.home { max-width: 1440px; margin: 0 auto; }
+.welcome-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 28px;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #7c5cff 0%, #9b7bff 55%, #b79bff 100%);
   color: #fff;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-.banner:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
-}
-.banner-role {
-  background: linear-gradient(120deg, #ffb457 0%, #ff8f5e 55%, #ff9a6b 100%);
-}
-.banner-batch {
-  background: linear-gradient(120deg, #9b7bff 0%, #7c5cff 60%, #8f6dff 100%);
-}
-.banner-matrix {
-  background: linear-gradient(120deg, #3a2a63 0%, #2a1c4d 100%);
-}
-.banner-text {
   position: relative;
-  z-index: 2;
-  max-width: 60%;
+  overflow: hidden;
 }
-.banner-text h3 {
-  margin: 0 0 8px;
-  font-size: 19px;
-  font-weight: 700;
+.welcome-card::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  top: -90px;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
 }
-.banner-text p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  opacity: 0.9;
-}
-.banner-arrow {
+.wc-greeting { font-size: 22px; font-weight: 700; }
+.wave { font-size: 20px; }
+.wc-sub { margin-top: 8px; font-size: 13px; opacity: 0.9; }
+.wc-chips { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.wc-chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  margin-top: 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.28);
-  font-size: 16px;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 12px;
 }
-.banner-figure {
-  position: absolute;
-  right: 14px;
-  top: 0;
-  bottom: 0;
-  width: 42%;
+.wc-right { position: relative; z-index: 1; display: flex; align-items: center; }
+.wc-ring { text-align: center; }
+.ring-num { font-size: 24px; font-weight: 700; color: #fff; }
+.ring-num small { font-size: 12px; }
+.ring-label { margin-top: 6px; font-size: 11px; opacity: 0.9; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin: 18px 0;
+}
+
+.section-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+}
+.section-card.tight { padding: 18px 20px; margin-bottom: 0; height: 100%; }
+.section-title {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
 }
-.figure-role .avatar,
-.figure-role {
-  font-size: 84px;
-  line-height: 1;
+.section-title h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.section-hint { font-size: 12px; color: var(--text-sub); }
+.link { font-size: 12px; color: var(--text-sub); cursor: pointer; }
+.link:hover { color: var(--primary); }
+
+.quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.quick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
 }
-.figure-role {
-  align-items: flex-end;
+.quick-card:hover { border-color: #c9b9ff; box-shadow: 0 6px 18px rgba(124, 92, 255, 0.1); transform: translateY(-2px); }
+.qc-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.qc-text { min-width: 0; }
+.qc-title { font-size: 14px; font-weight: 600; }
+.qc-desc { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+.qc-arrow { color: #c8ccd8; font-size: 11px; margin-left: auto; }
+
+.flow-line { display: flex; align-items: center; }
+.flow-step {
+  flex: 1;
+  text-align: center;
+  cursor: pointer;
+  padding: 6px 4px;
+  border-radius: 10px;
+  transition: background 0.2s;
 }
-.figure-batch {
-  flex-direction: column;
-  gap: 8px;
-}
-.figure-batch .play {
+.flow-step:hover { background: #f7f4ff; }
+.fs-index {
   width: 34px;
   height: 34px;
+  margin: 0 auto 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  color: #7c5cff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  padding-left: 2px;
-}
-.figure-batch .faces {
-  display: flex;
-  gap: 4px;
-}
-.figure-batch .faces span {
-  width: 34px;
-  height: 40px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-}
-.figure-matrix {
-  flex-wrap: wrap;
-  align-content: center;
-  gap: 8px;
-  padding-right: 10px;
-}
-.figure-matrix .social {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
+  background: linear-gradient(135deg, #9b7bff, #7c5cff);
   color: #fff;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(124, 92, 255, 0.25);
 }
-.s1 { background: #1877f2; }
-.s2 { background: #ff4d4f; }
-.s3 { background: #fe2c55; }
-.s4 { background: #ff7a00; }
+.fs-name { font-size: 13px; font-weight: 600; }
+.fs-desc { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+.flow-arrow { color: #d6d9e3; font-size: 12px; padding: 0 2px 22px; }
 
-.people-section {
-  margin-top: 28px;
-}
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.section-head h2 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-}
-.more-link {
-  font-size: 12px;
-  color: var(--text-sub);
-  cursor: pointer;
-}
-.more-link:hover {
-  color: var(--primary);
-}
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0 18px;
-}
-.tab {
-  border: 1px solid #e7e9f0;
-  background: #fff;
-  color: #5a5f72;
-  font-size: 12px;
-  padding: 5px 14px;
-  border-radius: 16px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.tab:hover {
-  border-color: #c9b9ff;
-  color: var(--primary);
-}
-.tab.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-}
-.people-row {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  padding-right: 36px;
-}
-.person-card {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 150px;
-}
-.person-photo {
-  height: 168px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.person-photo .avatar {
-  font-size: 56px;
-  line-height: 1;
-}
-.person-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 6px;
-}
-.person-name {
-  font-size: 12px;
-  color: #44495c;
-}
-.view-btn {
-  font-size: 12px;
-  color: #44495c;
-  cursor: pointer;
-}
-.view-btn:hover {
-  color: var(--primary);
-}
-.next-btn {
-  position: absolute;
-  right: -2px;
-  top: 60px;
-  width: 28px;
-  height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fff;
-  color: #8a8fa3;
-  font-size: 20px;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-}
-.next-btn:hover {
-  color: var(--primary);
-  border-color: #c9b9ff;
-}
+.bottom-row { margin-top: 0; }
+.task-avatar { width: 34px; height: 34px; border-radius: 8px; background: #f3efff; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.task-name { font-size: 13px; font-weight: 500; }
+.task-time { font-size: 11px; color: var(--text-sub); }
+.task-right { display: flex; align-items: center; gap: 12px; }
+.task-progress { width: 90px; margin: 0; }
+
+.recent-list { display: flex; flex-direction: column; gap: 10px; }
+.recent-item { display: flex; align-items: center; gap: 10px; }
+.ri-platform { width: 30px; height: 30px; border-radius: 8px; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+.ri-body { min-width: 0; flex: 1; }
+.ri-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ri-sub { font-size: 10px; color: var(--text-sub); margin-top: 2px; }
+.ri-tag { margin: 0; font-size: 10px; }
 </style>

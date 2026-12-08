@@ -1,27 +1,66 @@
 <template>
   <a-layout class="app-layout">
-    <a-layout-sider width="200" theme="light" class="app-sider">
+    <a-layout-sider width="208" theme="light" class="app-sider">
       <div class="brand" @click="$router.push('/')">
         <span class="brand-star">✦</span>
         <span class="brand-name">摘星</span>
         <span class="brand-sub">AI梦工厂</span>
       </div>
+
+      <div class="points-chip">
+        <ThunderboltOutlined />
+        <span>剩余算力</span>
+        <strong>{{ accountInfo.points.toLocaleString() }}</strong>
+      </div>
+
       <a-menu
         mode="inline"
         :selectedKeys="selectedKeys"
+        :openKeys="openKeys"
         class="side-menu"
         @click="onMenuClick"
+        @openChange="onOpenChange"
       >
-        <a-menu-item v-for="item in menuItems" :key="item.route">
-          <component :is="iconMap[item.icon]" />
-          <span>{{ item.title }}</span>
-        </a-menu-item>
+        <template v-for="item in menuGroups" :key="item.key">
+          <a-menu-item v-if="!item.children" :key="item.route">
+            <component :is="iconMap[item.icon]" />
+            <span>{{ item.title }}</span>
+          </a-menu-item>
+          <a-sub-menu v-else :key="item.key">
+            <template #icon><component :is="iconMap[item.icon]" /></template>
+            <template #title>{{ item.title }}</template>
+            <a-menu-item v-for="child in item.children" :key="child.route">
+              {{ child.title }}
+            </a-menu-item>
+          </a-sub-menu>
+        </template>
       </a-menu>
+
+      <div class="sider-foot">
+        <div class="sf-line"><span class="dot" /> 系统运行正常</div>
+        <div class="sf-sub">摘星AI · 企业专业版</div>
+      </div>
     </a-layout-sider>
 
     <a-layout class="main-area">
       <a-layout-header class="app-header">
+        <div class="header-left">
+          <a-breadcrumb>
+            <a-breadcrumb-item>摘星AI梦工厂</a-breadcrumb-item>
+            <a-breadcrumb-item v-if="groupName">{{ groupName }}</a-breadcrumb-item>
+            <a-breadcrumb-item>{{ pageTitle }}</a-breadcrumb-item>
+          </a-breadcrumb>
+        </div>
         <div class="header-right">
+          <a-tooltip title="算力余额">
+            <div class="header-points">
+              <ThunderboltOutlined />
+              <span>{{ accountInfo.points.toLocaleString() }}</span>
+            </div>
+          </a-tooltip>
+          <a-badge dot>
+            <a-button type="text" class="icon-btn"><BellOutlined /></a-button>
+          </a-badge>
           <a-button type="primary" shape="round" size="small" @click="openLogin">
             登录
           </a-button>
@@ -37,23 +76,21 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   HomeOutlined,
-  UserOutlined,
   AppstoreOutlined,
   VideoCameraOutlined,
-  PictureOutlined,
-  AudioOutlined,
-  ScissorOutlined,
-  ShoppingOutlined,
+  PlayCircleOutlined,
   FolderOutlined,
-  UploadOutlined,
-  CloudOutlined,
-  SettingOutlined
+  RocketOutlined,
+  UserOutlined,
+  ThunderboltOutlined,
+  BellOutlined
 } from '@ant-design/icons-vue'
-import { menuItems } from '../router'
+import { menuGroups, flatMenuItems } from '../router'
+import { accountInfo } from '../data/mock'
 import LoginModal from '../components/LoginModal.vue'
 
 const route = useRoute()
@@ -61,22 +98,33 @@ const router = useRouter()
 
 const iconMap = {
   home: HomeOutlined,
-  user: UserOutlined,
   appstore: AppstoreOutlined,
   video: VideoCameraOutlined,
-  picture: PictureOutlined,
-  audio: AudioOutlined,
-  scissor: ScissorOutlined,
-  shopping: ShoppingOutlined,
+  play: PlayCircleOutlined,
   folder: FolderOutlined,
-  upload: UploadOutlined,
-  cloud: CloudOutlined,
-  setting: SettingOutlined
+  rocket: RocketOutlined,
+  user: UserOutlined
 }
 
-const selectedKeys = computed(() => [
-  '/' + route.path.split('/').filter(Boolean).join('/')
-])
+const currentPath = computed(() => '/' + route.path.split('/').filter(Boolean).join('/'))
+const selectedKeys = computed(() => [currentPath.value])
+const pageTitle = computed(() => route.meta.title || '首页')
+const groupName = computed(() => route.meta.group || '')
+
+// 默认展开当前路由所属分组
+const openKeys = ref([])
+const defaultOpen = ['create', 'library', 'matrix']
+watch(
+  currentPath,
+  (path) => {
+    const current = flatMenuItems.find((i) => i.route === path)
+    if (current?.parent && !openKeys.value.includes(current.parent.key)) {
+      openKeys.value = [...openKeys.value, current.parent.key]
+    }
+  },
+  { immediate: true }
+)
+const onOpenChange = (keys) => (openKeys.value = keys)
 
 const onMenuClick = ({ key }) => router.push(key)
 
@@ -91,6 +139,17 @@ const openLogin = () => (loginOpen.value = true)
 .app-sider {
   background: #fff;
   border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+.app-sider::-webkit-scrollbar,
+.app-sider :deep(::-webkit-scrollbar) {
+  display: none;
+}
+.app-sider {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 .brand {
   height: 56px;
@@ -100,6 +159,7 @@ const openLogin = () => (loginOpen.value = true)
   padding: 0 18px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .brand-star {
   font-size: 20px;
@@ -117,38 +177,125 @@ const openLogin = () => (loginOpen.value = true)
   font-weight: 700;
   color: #33384d;
 }
+.points-chip {
+  margin: 0 12px 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #f3efff, #f7f4ff);
+  color: var(--primary-deep);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.points-chip strong {
+  margin-left: auto;
+  font-size: 14px;
+}
 .side-menu {
   border-right: 0;
   font-size: 13px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* 保留滚动能力，但隐藏滚动条 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.side-menu :deep(.ant-menu-item) {
+.side-menu::-webkit-scrollbar {
+  display: none;
+}
+.side-menu :deep(.ant-menu-item),
+.side-menu :deep(.ant-menu-submenu-title) {
+  width: calc(100% - 16px);
   height: 38px;
   line-height: 38px;
   margin: 2px 8px;
+}
+.side-menu :deep(.ant-menu-item) {
   padding-left: 14px !important;
+}
+.side-menu :deep(.ant-menu-submenu-title) {
+  padding-left: 14px !important;
+}
+.side-menu :deep(.ant-menu-sub .ant-menu-item) {
+  padding-left: 42px !important;
+  height: 34px;
+  line-height: 34px;
+  font-size: 12px;
 }
 .side-menu :deep(.ant-menu-item-selected) {
   background: #f3efff;
   border-radius: 6px;
   font-weight: 600;
 }
+.sider-foot {
+  padding: 12px 18px 16px;
+  font-size: 11px;
+  color: var(--text-sub);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.sf-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sf-line .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #52c41a;
+}
+.sf-sub {
+  margin-top: 4px;
+  color: #b0b4c2;
+}
 .main-area {
   background: var(--bg-page);
+  min-width: 0;
 }
 .app-header {
   height: 56px;
   line-height: 56px;
   padding: 0 24px;
-  background: transparent;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
 }
-.header-right :deep(.ant-btn) {
+.header-left {
+  font-size: 13px;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.header-points {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  background: #f3efff;
+  padding: 4px 12px;
+  border-radius: 14px;
+}
+.icon-btn {
+  font-size: 16px;
+  color: var(--text-sub);
+}
+.header-right :deep(.ant-btn-primary) {
   min-width: 64px;
   height: 30px;
   font-size: 13px;
 }
 .app-content {
-  padding: 4px 24px 32px;
+  padding: 20px 24px 32px;
 }
 </style>
