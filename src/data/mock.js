@@ -2,7 +2,7 @@
 // 后续接后端时，把这些常量替换为接口请求即可
 
 export const accountInfo = {
-  company: '星耀传媒',
+  company: '摘星AI',
   plan: '企业专业版',
   points: 128600,
   pointsUsed: 37400,
@@ -102,7 +102,7 @@ export const accounts = [
   { id: 1, platform: '抖音', name: '星耀美妆旗舰店', avatar: '🌟', status: '已授权', fans: '12.8万' },
   { id: 2, platform: '抖音', name: '好物研究所', avatar: '🔍', status: '已授权', fans: '8.6万' },
   { id: 3, platform: '快手', name: '星耀母婴优选', avatar: '🍼', status: '已授权', fans: '5.2万' },
-  { id: 4, platform: '视频号', name: '星耀传媒官方', avatar: '📺', status: '已授权', fans: '3.4万' },
+  { id: 4, platform: '视频号', name: '摘星AI官方', avatar: '📺', status: '已授权', fans: '3.4万' },
   { id: 5, platform: '小红书', name: '慧兰的种草日记', avatar: '💄', status: '待授权', fans: '—' }
 ]
 
@@ -110,7 +110,7 @@ export const publishRecords = [
   { id: 'PB2026120801', video: '美妆新品 30 秒口播', account: '星耀美妆旗舰店', platform: '抖音', time: '2026-12-08 15:30', status: 'success' },
   { id: 'PB2026120802', video: '美妆新品 30 秒口播', account: '好物研究所', platform: '抖音', time: '2026-12-08 15:30', status: 'success' },
   { id: 'PB2026120803', video: '母婴用品场景短片', account: '星耀母婴优选', platform: '快手', time: '2026-12-08 14:12', status: 'success' },
-  { id: 'PB2026120704', video: '企业品牌宣传片·上集', account: '星耀传媒官方', platform: '视频号', time: '2026-12-07 18:20', status: 'failed' },
+  { id: 'PB2026120704', video: '企业品牌宣传片·上集', account: '摘星AI官方', platform: '视频号', time: '2026-12-07 18:20', status: 'failed' },
   { id: 'PB2026120705', video: '精华液种草短视频', account: '慧兰的种草日记', platform: '小红书', time: '2026-12-07 16:45', status: 'running' }
 ]
 

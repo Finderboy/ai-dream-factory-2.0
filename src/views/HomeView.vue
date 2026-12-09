@@ -3,7 +3,7 @@
     <!-- 欢迎 + 账户卡片 -->
     <div class="welcome-card">
       <div class="wc-left">
-        <div class="wc-greeting">下午好，星耀传媒 <span class="wave">👋</span></div>
+        <div class="wc-greeting">下午好，摘星AI <span class="wave">👋</span></div>
         <div class="wc-sub">今天也要高效创作呀～ 从提示词开始，一键批量生成你的 AI 视频。</div>
         <div class="wc-chips">
           <span class="wc-chip"><CheckCircleFilled /> 企业专业版</span>

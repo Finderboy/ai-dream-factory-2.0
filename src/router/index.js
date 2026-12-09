@@ -11,19 +11,22 @@ import EditedLibraryView from '../views/EditedLibraryView.vue'
 import AccountAuthView from '../views/AccountAuthView.vue'
 import PublishTaskView from '../views/PublishTaskView.vue'
 import PublishRecordsView from '../views/PublishRecordsView.vue'
+import AssetOverviewView from '../views/AssetOverviewView.vue'
+import KnowledgeView from '../views/KnowledgeView.vue'
+import AssetRolesView from '../views/AssetRolesView.vue'
+import AssetMaterialsView from '../views/AssetMaterialsView.vue'
 
-// 左侧菜单：按《系统架构1_整理版.docx》的功能菜单总表重构
-// groups: 分组菜单；children 中的 component 为 null 表示暂用占位页
 export const menuGroups = [
   { key: 'home', title: '首页', icon: 'home', route: '/' },
   {
     key: 'assets',
     title: '我的 AI 资产',
     icon: 'appstore',
+    overview: { key: 'assets', title: '资产总览', route: '/assets' },
     children: [
-      { key: 'knowledge', title: '企业知识库', route: '/knowledge', component: null },
-      { key: 'role', title: 'AI 角色', route: '/role', component: null },
-      { key: 'material', title: '我的素材库', route: '/material', component: null },
+      { key: 'knowledge', title: '企业知识库', route: '/knowledge' },
+      { key: 'role', title: 'AI 角色', route: '/role' },
+      { key: 'material', title: '我的素材库', route: '/material' },
       { key: 'template', title: '视频模版', route: '/template', component: null }
     ]
   },
@@ -82,11 +85,15 @@ export const menuGroups = [
 
 // 扁平化，便于生成路由与查找
 export const flatMenuItems = menuGroups.flatMap((g) =>
-  g.children ? g.children.map((c) => ({ ...c, parent: g })) : [g]
+  g.children ? [g.overview, ...g.children].filter(Boolean).map((c) => ({ ...c, parent: g })) : [g]
 )
 
 // 已实现的页面组件映射
 const implementedComponents = {
+  assets: AssetOverviewView,
+  knowledge: KnowledgeView,
+  role: AssetRolesView,
+  material: AssetMaterialsView,
   prompt: PromptView,
   scene: SceneView,
   batch: BatchCreateView,
@@ -110,7 +117,12 @@ const routes = [
           path: item.route.slice(1),
           name: item.key,
           component: implementedComponents[item.key] || PlaceholderView,
-          meta: { title: item.title, group: item.parent?.title || '' }
+          meta: {
+            title: item.title,
+            group: item.parent?.title || '',
+            groupOverview: item.parent?.overview?.route,
+            groupKey: item.parent?.key
+          }
         }))
     ]
   }

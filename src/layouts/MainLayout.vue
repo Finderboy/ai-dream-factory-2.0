@@ -1,5 +1,6 @@
 <template>
-  <a-layout class="app-layout">
+  <a-layout class="app-layout" :class="{ 'asset-layout': isAssetPage, 'mobile-menu-open': mobileMenuOpen }">
+    <button v-if="mobileMenuOpen" type="button" class="mobile-backdrop" aria-label="关闭菜单" @click="mobileMenuOpen = false"></button>
     <a-layout-sider width="208" theme="light" class="app-sider">
       <div class="brand" @click="$router.push('/')">
         <span class="brand-star">✦</span>
@@ -7,11 +8,11 @@
         <span class="brand-sub">AI梦工厂</span>
       </div>
 
-      <div class="points-chip">
+      <!-- <div class="points-chip">
         <ThunderboltOutlined />
         <span>剩余算力</span>
         <strong>{{ accountInfo.points.toLocaleString() }}</strong>
-      </div>
+      </div> -->
 
       <a-menu
         mode="inline"
@@ -26,9 +27,10 @@
             <component :is="iconMap[item.icon]" />
             <span>{{ item.title }}</span>
           </a-menu-item>
-          <a-sub-menu v-else :key="item.key">
+          <a-sub-menu v-else :key="item.key" @titleClick="onGroupTitleClick(item)">
             <template #icon><component :is="iconMap[item.icon]" /></template>
             <template #title>{{ item.title }}</template>
+            <a-menu-item v-if="item.overview" :key="item.overview.route">{{ item.overview.title }}</a-menu-item>
             <a-menu-item v-for="child in item.children" :key="child.route">
               {{ child.title }}
             </a-menu-item>
@@ -45,9 +47,20 @@
     <a-layout class="main-area">
       <a-layout-header class="app-header">
         <div class="header-left">
+          <a-button
+            v-if="isAssetPage"
+            type="text"
+            class="mobile-menu-button"
+            aria-label="打开菜单"
+            :aria-expanded="mobileMenuOpen"
+            @click="mobileMenuOpen = !mobileMenuOpen"
+          ><MenuOutlined /></a-button>
           <a-breadcrumb>
             <a-breadcrumb-item>摘星AI梦工厂</a-breadcrumb-item>
-            <a-breadcrumb-item v-if="groupName">{{ groupName }}</a-breadcrumb-item>
+            <a-breadcrumb-item v-if="groupName">
+              <router-link v-if="groupOverview && currentPath !== groupOverview" :to="groupOverview">{{ groupName }}</router-link>
+              <template v-else>{{ groupName }}</template>
+            </a-breadcrumb-item>
             <a-breadcrumb-item>{{ pageTitle }}</a-breadcrumb-item>
           </a-breadcrumb>
         </div>
@@ -87,7 +100,8 @@ import {
   RocketOutlined,
   UserOutlined,
   ThunderboltOutlined,
-  BellOutlined
+  BellOutlined,
+  MenuOutlined
 } from '@ant-design/icons-vue'
 import { menuGroups, flatMenuItems } from '../router'
 import { accountInfo } from '../data/mock'
@@ -110,13 +124,16 @@ const currentPath = computed(() => '/' + route.path.split('/').filter(Boolean).j
 const selectedKeys = computed(() => [currentPath.value])
 const pageTitle = computed(() => route.meta.title || '首页')
 const groupName = computed(() => route.meta.group || '')
+const groupOverview = computed(() => route.meta.groupOverview)
+const isAssetPage = computed(() => route.meta.groupKey === 'assets')
+const mobileMenuOpen = ref(false)
 
 // 默认展开当前路由所属分组
 const openKeys = ref([])
-const defaultOpen = ['create', 'library', 'matrix']
 watch(
   currentPath,
   (path) => {
+    mobileMenuOpen.value = false
     const current = flatMenuItems.find((i) => i.route === path)
     if (current?.parent && !openKeys.value.includes(current.parent.key)) {
       openKeys.value = [...openKeys.value, current.parent.key]
@@ -127,6 +144,9 @@ watch(
 const onOpenChange = (keys) => (openKeys.value = keys)
 
 const onMenuClick = ({ key }) => router.push(key)
+const onGroupTitleClick = (group) => {
+  if (group.overview && currentPath.value !== group.overview.route) router.push(group.overview.route)
+}
 
 const loginOpen = ref(false)
 const openLogin = () => (loginOpen.value = true)
@@ -268,6 +288,9 @@ const openLogin = () => (loginOpen.value = true)
   justify-content: space-between;
 }
 .header-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 13px;
 }
 .header-right {
@@ -297,5 +320,54 @@ const openLogin = () => (loginOpen.value = true)
 }
 .app-content {
   padding: 20px 24px 32px;
+}
+.asset-layout .app-sider :deep(.ant-layout-sider-children) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.asset-layout .header-points {
+  line-height: 22px;
+}
+.asset-layout .side-menu :deep(.ant-menu-submenu-selected > .ant-menu-submenu-title) {
+  color: var(--primary-deep);
+}
+.mobile-menu-button,
+.mobile-backdrop {
+  display: none;
+}
+@media (max-width: 720px) {
+  .asset-layout .app-sider {
+    position: fixed;
+    z-index: 100;
+    inset: 0 auto 0 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  .asset-layout.mobile-menu-open .app-sider {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .asset-layout .mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    border: 0;
+    background: #29213866;
+  }
+  .asset-layout .mobile-menu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 5px;
+  }
+  .asset-layout .app-header { padding-inline: 10px 14px; }
+  .asset-layout .app-content { padding: 15px 14px 24px; }
+  .asset-layout .header-right { gap: 5px; }
+  .asset-layout .header-points,
+  .asset-layout .header-right :deep(.ant-badge),
+  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:first-child),
+  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:nth-child(2)) { display: none; }
 }
 </style>

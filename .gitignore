@@ -40,3 +40,6 @@ screenshot
 
 build
 .trae
+
+# 本地部署打包目录
+/publish/

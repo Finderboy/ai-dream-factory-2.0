@@ -4,5 +4,6 @@ import 'ant-design-vue/dist/reset.css'
 import App from './App.vue'
 import router from './router'
 import './styles/global.css'
+import './styles/assets.css'
 
 createApp(App).use(router).use(Antd).mount('#app')

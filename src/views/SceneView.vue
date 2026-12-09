@@ -22,31 +22,64 @@
           <!-- 角色 -->
           <div class="cfg-section">
             <div class="cfg-head"><span class="step-no">2</span><h3>AI 角色</h3><span class="cfg-hint">选择出镜人物，可定制公共角色</span></div>
+            <a-select
+              v-if="customAssetRoles.length"
+              class="asset-picker"
+              :value="selectedCustomRole"
+              :options="customRoleOptions"
+              placeholder="从我的角色中选择"
+              aria-label="从我的角色中选择"
+              show-search
+              option-filter-prop="label"
+              @change="scene.roleId = $event"
+            />
             <div class="role-grid">
-              <div v-for="r in roles" :key="r.id" class="role-item" :class="{ selected: scene.roleId === r.id }" @click="scene.roleId = r.id">
-                <div class="ri-photo" :style="{ background: r.bg }"><span>{{ r.emoji }}</span></div>
+              <button v-for="r in visibleRoles" :key="r.id" type="button" class="role-item" :class="{ selected: scene.roleId === r.id }" :aria-pressed="scene.roleId === r.id" @click="scene.roleId = r.id">
+                <div class="ri-photo" :style="{ background: r.bg }">
+                  <img v-if="roleImage(r)" :src="roleImage(r)" alt="">
+                  <span v-else-if="r.emoji">{{ r.emoji }}</span>
+                  <UserOutlined v-else />
+                </div>
                 <div class="ri-name">{{ r.name }}</div>
                 <div class="ri-type">{{ r.type }}</div>
                 <div v-if="scene.roleId === r.id" class="ri-check"><CheckOutlined /></div>
-              </div>
-              <div class="role-add" @click="message.info('演示：可上传人物图片定制专属角色')">
+              </button>
+              <router-link class="role-add" :to="{ name: 'role' }">
                 <PlusOutlined /><span>定制角色</span>
-              </div>
+              </router-link>
             </div>
           </div>
 
           <!-- 图片 / 场景 -->
           <div class="cfg-section">
             <div class="cfg-head"><span class="step-no">3</span><h3>图片 / 场景</h3><span class="cfg-hint">作为画面风格的匹配来源</span></div>
+            <a-select
+              v-if="imageAssets.length"
+              v-model:value="scene.materialIds"
+              class="asset-picker"
+              :options="imageAssetOptions"
+              mode="multiple"
+              placeholder="从我的素材库选择图片"
+              aria-label="从我的素材库选择图片"
+              option-filter-prop="label"
+            />
             <div class="scene-grid">
-              <div v-for="s in scenePresets" :key="s.id" class="scene-item" :class="{ selected: scene.sceneIds.includes(s.id) }" @click="toggleScene(s.id)">
+              <button v-for="s in scenePresets" :key="s.id" type="button" class="scene-item" :class="{ selected: scene.sceneIds.includes(s.id) }" :aria-pressed="scene.sceneIds.includes(s.id)" @click="toggleScene(s.id)">
                 <div class="si-cover" :style="{ background: s.cover }"><span>{{ s.emoji }}</span></div>
                 <div class="si-name">{{ s.name }}</div>
                 <div v-if="scene.sceneIds.includes(s.id)" class="si-check"><CheckOutlined /></div>
-              </div>
-              <div class="scene-add" @click="message.info('演示：可从素材库上传图片 / 道具 / 场景')">
+              </button>
+              <button v-for="item in chosenImages" :key="item.id" type="button" class="scene-item selected" :aria-label="`移除${item.name}`" @click="scene.materialIds = scene.materialIds.filter(id => id !== item.id)">
+                <div class="si-cover">
+                  <img v-if="materialImage(item)" :src="materialImage(item)" alt="">
+                  <PictureOutlined v-else />
+                </div>
+                <div class="si-name">{{ item.name }}</div>
+                <div class="si-check"><CheckOutlined /></div>
+              </button>
+              <router-link class="scene-add" :to="{ name: 'material' }">
                 <PlusOutlined /><span>添加素材</span>
-              </div>
+              </router-link>
             </div>
           </div>
         </div>
@@ -69,9 +102,12 @@
           <div class="form-item">
             <label>知识库组</label>
             <a-select v-model:value="scene.knowledgeId" placeholder="选择知识库组" style="width: 100%">
-              <a-select-option v-for="k in knowledgeGroups" :key="k.id" :value="k.id">{{ k.name }}</a-select-option>
+              <a-select-option v-for="k in assetKnowledgeGroups" :key="k.id" :value="k.id">{{ k.name }}</a-select-option>
             </a-select>
-            <div class="fi-hint">用于匹配企业介绍、产品卖点等内容</div>
+            <div class="fi-hint">
+              用于匹配企业介绍、产品卖点等内容
+              <router-link :to="{ name: 'knowledge' }">管理知识库</router-link>
+            </div>
           </div>
 
           <div class="form-item">
@@ -104,25 +140,50 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, reactive, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
-  BulbOutlined, PlusOutlined, CheckOutlined, ThunderboltOutlined
+  BulbOutlined, PlusOutlined, CheckOutlined, ThunderboltOutlined, PictureOutlined, UserOutlined
 } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
-import { roles, scenePresets, knowledgeGroups } from '../data/mock'
+import { scenePresets } from '../data/mock'
+import { assetKnowledgeGroups, assetMaterials, customAssetRoles, publicAssetRoles, useAssetFileUrls } from '../data/assetStore'
 
+const route = useRoute()
 const router = useRouter()
 const scene = reactive({
   prompt: sessionStorage.getItem('dreamfactory_prompt') || '美妆新品 30 秒口播：产品特写 + 人物讲解 + 场景化演绎，节奏明快，色调温暖。',
-  roleId: 1,
+  roleId: publicAssetRoles[0]?.id,
   sceneIds: [1],
+  materialIds: [],
   size: '9:16',
-  knowledgeId: 1,
+  knowledgeId: assetKnowledgeGroups.value[0]?.id,
   keywords: ['美妆', '新品', '种草'],
   duration: 30
 })
+
+const roles = computed(() => [...publicAssetRoles, ...customAssetRoles.value])
+const selectedCustomRole = computed(() => customAssetRoles.value.find(({ id }) => id === scene.roleId)?.id)
+const visibleRoles = computed(() => roles.value.filter((role) =>
+  publicAssetRoles.includes(role) || role.id === selectedCustomRole.value
+))
+const customRoleOptions = computed(() => customAssetRoles.value.map(({ id, name }) => ({ value: id, label: name })))
+const imageAssets = computed(() => assetMaterials.value.filter(({ type }) => type === 'image'))
+const imageAssetOptions = computed(() => imageAssets.value.map(({ id, name }) => ({ value: id, label: name })))
+const chosenImages = computed(() => imageAssets.value.filter(({ id }) => scene.materialIds.includes(id)))
+const roleUrls = useAssetFileUrls(visibleRoles)
+const materialUrls = useAssetFileUrls(chosenImages)
+const roleImage = (role) => roleUrls.value[role.blobId] || role.image
+const materialImage = (item) => materialUrls.value[item.blobId] || item.src
+
+watch(() => route.query, ({ role, material, knowledge }) => {
+  if (roles.value.some(({ id }) => id === role)) scene.roleId = role
+  if (assetKnowledgeGroups.value.some(({ id }) => id === knowledge)) scene.knowledgeId = knowledge
+  if (imageAssets.value.some(({ id }) => id === material) && !scene.materialIds.includes(material)) {
+    scene.materialIds.push(material)
+  }
+}, { immediate: true })
 
 const sizes = [
   { value: '9:16', label: '竖屏 9:16', cls: 'vertical' },
@@ -158,11 +219,12 @@ const saveScene = () => {
 .ps-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .ps-count { font-size: 11px; color: var(--text-sub); }
 
-.role-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
-.role-item { position: relative; text-align: center; cursor: pointer; padding: 6px; border: 2px solid transparent; border-radius: 10px; transition: all 0.15s; }
+.asset-picker { width: 100%; margin-bottom: 10px; }
+.role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 10px; }
+.role-item { position: relative; text-align: center; cursor: pointer; padding: 6px; border: 2px solid transparent; border-radius: 10px; transition: all 0.15s; color: inherit; background: transparent; min-width: 0; }
 .role-item:hover { background: #faf8ff; }
 .role-item.selected { border-color: var(--primary); background: #f7f4ff; }
-.ri-photo { height: 76px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 34px; }
+.ri-photo { height: 76px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 34px; overflow: hidden; background: #f3edfc; }
 .ri-name { font-size: 12px; font-weight: 600; margin-top: 6px; }
 .ri-type { font-size: 10px; color: var(--text-sub); }
 .ri-check, .si-check { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; }
@@ -170,11 +232,13 @@ const saveScene = () => {
 .role-add:hover, .scene-add:hover { border-color: var(--primary); color: var(--primary); }
 .role-add .anticon, .scene-add .anticon { font-size: 18px; }
 
-.scene-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.scene-item { position: relative; cursor: pointer; padding: 5px; border: 2px solid transparent; border-radius: 10px; transition: all 0.15s; }
+.scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 10px; }
+.scene-item { position: relative; cursor: pointer; padding: 5px; border: 2px solid transparent; border-radius: 10px; transition: all 0.15s; color: inherit; background: transparent; min-width: 0; }
 .scene-item:hover { background: #faf8ff; }
 .scene-item.selected { border-color: var(--primary); background: #f7f4ff; }
-.si-cover { height: 66px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.si-cover { height: 66px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 28px; overflow: hidden; background: #f3edfc; }
+.ri-photo img, .si-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ri-photo img { object-position: center 35%; }
 .si-name { font-size: 11px; margin-top: 5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scene-add { min-height: 92px; }
 
@@ -193,6 +257,7 @@ const saveScene = () => {
 .sb-icon.horizontal { width: 24px; height: 14px; }
 .sb-icon.square { width: 18px; height: 18px; }
 .fi-hint { font-size: 11px; color: var(--text-sub); margin-top: 6px; }
+.fi-hint a { display: inline-block; color: var(--primary-deep); margin-left: 6px; }
 .duration-val { text-align: right; font-size: 12px; color: var(--primary); font-weight: 600; margin-top: -6px; }
 .cost-box { background: #faf8ff; border: 1px solid #efe9ff; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
 .cb-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
