@@ -79,6 +79,7 @@ export function createDramaProject({ name, ratio = '16:9', model = 'local', styl
     style,
     activeEpisodeId: firstEpisode.id,
     episodes: [firstEpisode],
+    assetHistory: [],
     createdAt: timestamp,
     updatedAt: timestamp
   }

@@ -41,7 +41,10 @@
           <template v-else-if="isAssetTab">
             <div class="studio-row">
               <h2>{{ activeLabel }} <small>{{ currentAssets.length }} 项</small></h2>
-              <a-button size="small" @click="catalogOpen = true"><PlusOutlined aria-hidden="true" /> 添加{{ activeLabel }}</a-button>
+              <div class="studio-actions">
+                <a-button size="small" @click="catalogOpen = true"><PlusOutlined aria-hidden="true" /> 添加{{ activeLabel }}</a-button>
+                <a-button type="primary" size="small" @click="openAssetDialog('generate')"><ThunderboltOutlined aria-hidden="true" /> AI 生成{{ activeLabel }}</a-button>
+              </div>
             </div>
             <div v-if="currentAssets.length" class="asset-grid">
               <button
@@ -54,7 +57,10 @@
               >
                 <img v-if="asset.image" :src="asset.image" alt="" />
                 <span v-else class="asset-placeholder"><PictureOutlined aria-hidden="true" /></span>
-                <strong>{{ asset.name }}</strong>
+                <span class="asset-card-label">
+                  <strong>{{ asset.name }}</strong>
+                  <span v-if="asset.historyId" class="asset-origin" title="已收录到历史资源">AI 生成</span>
+                </span>
               </button>
             </div>
             <div v-else class="studio-empty"><PictureOutlined aria-hidden="true" />还没有{{ activeLabel }}，可添加项目素材。</div>
@@ -117,8 +123,9 @@
             <label for="drama-asset-description">描述</label>
             <textarea id="drama-asset-description" v-model="selectedAsset.description" :maxlength="1000" class="studio-textarea asset-description" placeholder="描述这个素材的外观、特点或用途。" />
             <div class="studio-actions inspector-actions">
-              <a-button size="small" @click="imageFile.click()"><UploadOutlined aria-hidden="true" /> 上传参考图</a-button>
-              <a-button type="primary" size="small" @click="generateAssetImage">生成示例图</a-button>
+              <a-button size="small" @click="openAssetDialog('history', selectedAsset)"><HistoryOutlined aria-hidden="true" /> 历史资源图替换</a-button>
+              <a-button size="small" @click="imageFile.click()"><UploadOutlined aria-hidden="true" /> {{ selectedAsset.image ? '上传图片替换' : '上传参考图' }}</a-button>
+              <a-button type="primary" size="small" @click="openAssetDialog('generate', selectedAsset)"><ThunderboltOutlined aria-hidden="true" /> AI 生成图片</a-button>
               <input ref="imageFile" type="file" accept="image/*" hidden @change="importImage" />
             </div>
             <a-button type="text" danger size="small" class="remove-button" @click="removeAsset"><DeleteOutlined aria-hidden="true" /> 移除{{ activeLabel }}</a-button>
@@ -181,6 +188,16 @@
 
     <DramaOnboarding :open="tourOpen" :steps="tourSteps" @close="closeTour" />
 
+    <DramaAssetDialog
+      v-model:open="assetDialogOpen"
+      :mode="assetDialog.mode"
+      :category-label="assetDialog.label"
+      :asset="assetDialog.asset"
+      :history="matchingAssetHistory"
+      @generate="generateAsset"
+      @replace="useHistoryImage"
+    />
+
     <a-modal v-model:open="catalogOpen" :title="`添加${activeLabel}`" :footer="null" :width="620">
       <div class="catalog-grid">
         <button v-for="asset in exampleAssets" :key="asset.id" type="button" class="asset-card" :disabled="currentAssets.some(item => item.sourceId === asset.id)" @click="addAsset(asset)">
@@ -207,16 +224,17 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   ApartmentOutlined, AppstoreOutlined, CaretRightOutlined, DeleteOutlined, FileTextOutlined,
-  LeftOutlined, PictureOutlined, PlaySquareOutlined, PlusOutlined, QuestionCircleOutlined, RightOutlined, UploadOutlined,
-  UserOutlined, VideoCameraOutlined
+  HistoryOutlined, LeftOutlined, PictureOutlined, PlaySquareOutlined, PlusOutlined, QuestionCircleOutlined,
+  RightOutlined, ThunderboltOutlined, UploadOutlined, UserOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import {
   createDramaEpisode, createDramaId, dramaAssetExamples, dramaDemoVideo, dramaPreviewImages, dramaStyles
 } from '../data/dramaWorkspace'
+import DramaAssetDialog from './DramaAssetDialog.vue'
 import DramaOnboarding from './DramaOnboarding.vue'
 
 const props = defineProps({
@@ -239,6 +257,8 @@ const brief = ref('')
 const scriptFile = ref(null)
 const imageFile = ref(null)
 const catalogOpen = ref(false)
+const assetDialogOpen = ref(false)
+const assetDialog = shallowRef({ mode: 'generate', label: '', asset: null })
 const playing = ref(false)
 const compositionOpen = ref(false)
 const compositionIndex = ref(0)
@@ -257,6 +277,9 @@ const activeLabel = computed(() => tabs.find(({ id }) => id === activeTab.value)
 const isAssetTab = computed(() => Object.hasOwn(episode.value.assets, activeTab.value))
 const currentAssets = computed(() => episode.value.assets[activeTab.value] || [])
 const exampleAssets = computed(() => dramaAssetExamples[activeTab.value] || [])
+const matchingAssetHistory = computed(() =>
+  (props.project.assetHistory ?? []).filter(({ kind }) => kind === assetDialog.value.kind)
+)
 const episodeAssets = computed(() => Object.values(episode.value.assets).flat())
 const selectedAsset = computed(() => currentAssets.value.find(item => item.id === selectedAssetId.value) || currentAssets.value[0])
 const selectedShot = computed(() => episode.value.shots.find(item => item.id === selectedShotId.value) || episode.value.shots[0])
@@ -287,7 +310,7 @@ const tourSteps = computed(() => [
   },
   {
     title: '准备角色、场景和道具',
-    description: '在这三个标签中添加素材并上传参考图。编辑分镜时，可以选用这些素材作为画面参考。',
+    description: '在这三个标签中添加素材、上传参考图或使用 AI 生成。生成图会进入历史资源，可用来替换当前图片。',
     targets: Array.from(tourTabs.value?.querySelectorAll('#studio-tab-roles, #studio-tab-scenes, #studio-tab-props') ?? [])
   },
   {
@@ -497,10 +520,52 @@ function removeAsset() {
   } })
 }
 
-function generateAssetImage() {
-  const index = currentAssets.value.indexOf(selectedAsset.value)
-  selectedAsset.value.image = exampleAssets.value[index % exampleAssets.value.length]?.image || previewImageAt(index)
-  message.success('示例图已准备好')
+function openAssetDialog(mode, asset = null) {
+  assetDialog.value = { mode, asset, kind: activeTab.value, label: activeLabel.value, target: episode.value }
+  assetDialogOpen.value = true
+}
+
+function generateAsset({ name, prompt }) {
+  const { asset, kind, target } = assetDialog.value
+  const examples = dramaAssetExamples[kind]
+  const index = matchingAssetHistory.value.length % examples.length
+  const entry = {
+    id: createDramaId('asset-history'), kind, name, prompt,
+    image: examples[index].image, createdAt: new Date().toISOString()
+  }
+  if (!props.project.assetHistory) props.project.assetHistory = []
+  props.project.assetHistory.unshift(entry)
+
+  if (asset) {
+    replaceAssetImage(target, asset, entry.image, entry.id)
+  } else {
+    const generatedAsset = { ...makeAsset({ name, description: prompt, image: entry.image }), historyId: entry.id }
+    target.assets[kind].push(generatedAsset)
+    selectedAssetId.value = generatedAsset.id
+  }
+
+  assetDialogOpen.value = false
+  message.success('已应用图片并加入历史资源')
+}
+
+function useHistoryImage(entry) {
+  const { asset, target } = assetDialog.value
+  replaceAssetImage(target, asset, entry.image, entry.id)
+  assetDialogOpen.value = false
+  message.success('已使用历史资源图替换')
+}
+
+function replaceAssetImage(target, asset, image, historyId) {
+  if (asset.image !== image) {
+    asset.image = image
+    for (const shot of target.shots) {
+      if (!shot.referenceIds?.includes(asset.id)) continue
+      shot.video = false
+      shot.image = ''
+      target.output = false
+    }
+  }
+  asset.historyId = historyId
 }
 
 async function importImage(event) {
@@ -511,7 +576,8 @@ async function importImage(event) {
     message.error('请选择不超过 15 MB 的图片。')
     return
   }
-  const target = selectedAsset.value
+  const target = episode.value
+  const asset = selectedAsset.value
   const source = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -522,7 +588,10 @@ async function importImage(event) {
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
-    target.image = canvas.toDataURL('image/webp', .82)
+    if (Object.values(target.assets).some(items => items.includes(asset))) {
+      replaceAssetImage(target, asset, canvas.toDataURL('image/webp', .82))
+      message.success('参考图已更新')
+    }
   } catch {
     message.error('无法读取这张图片，请换一张试试。')
   } finally {
@@ -719,6 +788,15 @@ function toggleCompositionPlayback() {
 }
 .asset-placeholder { display: grid; place-items: center; color: #8266c6; font-size: 18px; }
 .asset-card strong { padding: 0 3px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.asset-card-label { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 4px; }
+.asset-origin {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eee7ff;
+  color: #6041b9;
+  font-size: 10px;
+}
 .new-asset-button { margin-top: 12px; }
 .shot-list { display: grid; gap: 7px; }
 .shot-card { grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
