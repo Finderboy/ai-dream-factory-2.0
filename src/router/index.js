@@ -46,8 +46,8 @@ export const menuGroups = [
     title: 'AI 短剧 & 漫剧',
     icon: 'play',
     children: [
-      { key: 'drama-create', title: '漫剧创作', route: '/drama-create', component: null },
-      { key: 'drama-records', title: '漫剧创作记录', route: '/drama-records', component: null }
+      { key: 'drama-create', title: '漫剧创作', route: '/drama-create' },
+      // { key: 'drama-records', title: '漫剧创作记录', route: '/drama-records' }
     ]
   },
   { key: 'recreate', title: 'AI 视频二次创作', icon: 'scissors', route: '/recreate' },
@@ -88,6 +88,8 @@ export const flatMenuItems = menuGroups.flatMap((g) =>
   g.children ? [g.overview, ...g.children].filter(Boolean).map((c) => ({ ...c, parent: g })) : [g]
 )
 
+const DramaProjectsView = () => import('../views/DramaProjectsView.vue')
+
 // 已实现的页面组件映射
 const implementedComponents = {
   assets: AssetOverviewView,
@@ -98,6 +100,8 @@ const implementedComponents = {
   scene: SceneView,
   batch: BatchCreateView,
   records: CreateRecordsView,
+  'drama-create': DramaProjectsView,
+  'drama-records': DramaProjectsView,
   videos: VideoLibraryView,
   edited: EditedLibraryView,
   auth: AccountAuthView,

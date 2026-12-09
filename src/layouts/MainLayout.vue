@@ -114,7 +114,9 @@ const iconMap = {
 
 const currentPath = computed(() => '/' + route.path.split('/').filter(Boolean).join('/'))
 const selectedKeys = computed(() => [currentPath.value])
-const isResponsiveWorkspace = computed(() => route.meta.groupKey === 'assets' || ['home', 'prompt', 'scene', 'videos'].includes(route.name))
+const isResponsiveWorkspace = computed(() =>
+  ['assets', 'drama'].includes(route.meta.groupKey) || ['home', 'prompt', 'scene', 'videos'].includes(route.name)
+)
 const mobileMenuOpen = ref(false)
 
 // 默认展开当前路由所属分组
