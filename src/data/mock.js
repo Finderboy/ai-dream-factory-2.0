@@ -78,12 +78,12 @@ export const createTasks = [
 export const videoCategories = ['全部', '美妆产品', '母婴用品', '品牌宣传', '剧情短片']
 
 export const videos = [
-  { id: 1, title: '美妆新品 30 秒口播', cat: '美妆产品', cover: 'linear-gradient(135deg,#b8a4ff,#7c5cff)', emoji: '💄', size: '9:16', duration: '00:32', quality: '1080P', date: '2026-12-08', chapters: 1 },
-  { id: 2, title: '精华液种草短视频', cat: '美妆产品', cover: 'linear-gradient(135deg,#ffcfc0,#ff9e86)', emoji: '🧴', size: '9:16', duration: '00:28', quality: '1080P', date: '2026-12-07', chapters: 1 },
-  { id: 3, title: '母婴用品场景短片', cat: '母婴用品', cover: 'linear-gradient(135deg,#a8e0c8,#5bb894)', emoji: '🍼', size: '16:9', duration: '00:45', quality: '1080P', date: '2026-12-06', chapters: 1 },
-  { id: 4, title: '企业品牌宣传片·上集', cat: '品牌宣传', cover: 'linear-gradient(135deg,#a8c8f0,#6a8fd0)', emoji: '🏢', size: '16:9', duration: '02:18', quality: '1080P', date: '2026-12-05', chapters: 6 },
-  { id: 5, title: '情感短剧·第一集', cat: '剧情短片', cover: 'linear-gradient(135deg,#f0b8d0,#d4709e)', emoji: '🎬', size: '9:16', duration: '03:42', quality: '1080P', date: '2026-12-04', chapters: 8 },
-  { id: 6, title: '双旦活动的剧情短片', cat: '剧情短片', cover: 'linear-gradient(135deg,#ffd9a8,#f0a860)', emoji: '🎄', size: '9:16', duration: '00:36', quality: '1080P', date: '2026-12-03', chapters: 1 }
+  { id: 1, kind: 'video', title: '美妆新品 30 秒口播', cat: '美妆产品', cover: 'linear-gradient(135deg,#b8a4ff,#7c5cff)', emoji: '💄', size: '9:16', duration: '00:32', quality: '1080P', date: '2026-12-08', chapters: 1 },
+  { id: 2, kind: 'video', title: '精华液种草短视频', cat: '美妆产品', cover: 'linear-gradient(135deg,#ffcfc0,#ff9e86)', emoji: '🧴', size: '9:16', duration: '00:28', quality: '1080P', date: '2026-12-07', chapters: 1 },
+  { id: 3, kind: 'video', title: '母婴用品场景短片', cat: '母婴用品', cover: 'linear-gradient(135deg,#a8e0c8,#5bb894)', emoji: '🍼', size: '16:9', duration: '00:45', quality: '1080P', date: '2026-12-06', chapters: 1 },
+  { id: 4, kind: 'drama', title: '企业品牌宣传片·上集', cat: '品牌宣传', cover: 'linear-gradient(135deg,#a8c8f0,#6a8fd0)', emoji: '🏢', size: '16:9', duration: '02:18', quality: '1080P', date: '2026-12-05', chapters: 6 },
+  { id: 5, kind: 'drama', title: '情感短剧·第一集', cat: '剧情短片', cover: 'linear-gradient(135deg,#f0b8d0,#d4709e)', emoji: '🎬', size: '9:16', duration: '03:42', quality: '1080P', date: '2026-12-04', chapters: 8 },
+  { id: 6, kind: 'video', title: '双旦活动的剧情短片', cat: '剧情短片', cover: 'linear-gradient(135deg,#ffd9a8,#f0a860)', emoji: '🎄', size: '9:16', duration: '00:36', quality: '1080P', date: '2026-12-03', chapters: 1 }
 ]
 
 export const editedVideos = [

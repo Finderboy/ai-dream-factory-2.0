@@ -1,5 +1,6 @@
 <template>
   <main class="home-workspace">
+    <PageBreadcrumb />
     <h1 class="home-title">首页</h1>
     <nav class="home-launch-grid" aria-label="创作快捷入口">
       <RouterLink v-for="item in launchItems" :key="item.key" :to="item.to" class="home-launch" :class="item.key">
@@ -21,6 +22,7 @@
 <script setup>
 import { RouterLink } from 'vue-router'
 import { ArrowRightOutlined } from '@ant-design/icons-vue'
+import PageBreadcrumb from '../components/PageBreadcrumb.vue'
 import HomeWorkspaceOverview from '../components/HomeWorkspaceOverview.vue'
 import HomeAssetShelves from '../components/HomeAssetShelves.vue'
 

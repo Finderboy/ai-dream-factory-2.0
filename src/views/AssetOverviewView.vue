@@ -1,5 +1,6 @@
 <template>
   <main class="asset-page asset-overview">
+    <PageBreadcrumb />
     <section class="overview-hero" aria-labelledby="asset-title">
       <div class="hero-copy">
         <h1 id="asset-title">我的 AI 资产</h1>
@@ -66,6 +67,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import PageBreadcrumb from '../components/PageBreadcrumb.vue'
 import {
   ArrowRightOutlined,
   ArrowUpOutlined,

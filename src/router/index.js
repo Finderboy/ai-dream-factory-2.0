@@ -47,10 +47,10 @@ export const menuGroups = [
     icon: 'play',
     children: [
       { key: 'drama-create', title: '漫剧创作', route: '/drama-create', component: null },
-      { key: 'drama-records', title: '漫剧创作记录', route: '/drama-records', component: null },
-      { key: 'recreate', title: 'AI 视频二次创作', route: '/recreate', component: null }
+      { key: 'drama-records', title: '漫剧创作记录', route: '/drama-records', component: null }
     ]
   },
+  { key: 'recreate', title: 'AI 视频二次创作', icon: 'scissors', route: '/recreate' },
   {
     key: 'library',
     title: '我的视频集',

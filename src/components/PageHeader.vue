@@ -1,19 +1,24 @@
 <template>
-  <div class="page-header">
-    <div class="ph-left">
-      <div class="ph-title-line">
-        <h1 class="ph-title">{{ title }}</h1>
-        <a-tag v-if="tag" :color="tagColor || '#7c5cff'" class="ph-tag">{{ tag }}</a-tag>
+  <header>
+    <PageBreadcrumb />
+    <div class="page-header">
+      <div class="ph-left">
+        <div class="ph-title-line">
+          <h1 class="ph-title">{{ title }}</h1>
+          <a-tag v-if="tag" :color="tagColor || '#7c5cff'" class="ph-tag">{{ tag }}</a-tag>
+        </div>
+        <p v-if="desc" class="ph-desc">{{ desc }}</p>
       </div>
-      <p v-if="desc" class="ph-desc">{{ desc }}</p>
+      <div class="ph-actions">
+        <slot name="actions" />
+      </div>
     </div>
-    <div class="ph-actions">
-      <slot name="actions" />
-    </div>
-  </div>
+  </header>
 </template>
 
 <script setup>
+import PageBreadcrumb from './PageBreadcrumb.vue'
+
 defineProps({
   title: { type: String, required: true },
   desc: { type: String, default: '' },

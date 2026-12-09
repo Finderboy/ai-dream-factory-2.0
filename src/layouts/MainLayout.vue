@@ -46,24 +46,14 @@
 
     <a-layout class="main-area">
       <a-layout-header class="app-header">
-        <div class="header-left">
-          <a-button
-            v-if="isResponsiveWorkspace"
-            type="text"
-            class="mobile-menu-button"
-            aria-label="打开菜单"
-            :aria-expanded="mobileMenuOpen"
-            @click="mobileMenuOpen = !mobileMenuOpen"
-          ><MenuOutlined /></a-button>
-          <a-breadcrumb>
-            <a-breadcrumb-item>摘星AI梦工厂</a-breadcrumb-item>
-            <a-breadcrumb-item v-if="groupName">
-              <router-link v-if="groupOverview && currentPath !== groupOverview" :to="groupOverview">{{ groupName }}</router-link>
-              <template v-else>{{ groupName }}</template>
-            </a-breadcrumb-item>
-            <a-breadcrumb-item>{{ pageTitle }}</a-breadcrumb-item>
-          </a-breadcrumb>
-        </div>
+        <a-button
+          v-if="isResponsiveWorkspace"
+          type="text"
+          class="mobile-menu-button"
+          aria-label="打开菜单"
+          :aria-expanded="mobileMenuOpen"
+          @click="mobileMenuOpen = !mobileMenuOpen"
+        ><MenuOutlined /></a-button>
         <div class="header-right">
           <a-tooltip title="算力余额">
             <div class="header-points">
@@ -96,6 +86,7 @@ import {
   AppstoreOutlined,
   VideoCameraOutlined,
   PlayCircleOutlined,
+  ScissorOutlined,
   FolderOutlined,
   RocketOutlined,
   UserOutlined,
@@ -115,6 +106,7 @@ const iconMap = {
   appstore: AppstoreOutlined,
   video: VideoCameraOutlined,
   play: PlayCircleOutlined,
+  scissors: ScissorOutlined,
   folder: FolderOutlined,
   rocket: RocketOutlined,
   user: UserOutlined
@@ -122,10 +114,7 @@ const iconMap = {
 
 const currentPath = computed(() => '/' + route.path.split('/').filter(Boolean).join('/'))
 const selectedKeys = computed(() => [currentPath.value])
-const pageTitle = computed(() => route.meta.title || '首页')
-const groupName = computed(() => route.meta.group || '')
-const groupOverview = computed(() => route.meta.groupOverview)
-const isResponsiveWorkspace = computed(() => route.meta.groupKey === 'assets' || ['home', 'prompt', 'scene'].includes(route.name))
+const isResponsiveWorkspace = computed(() => route.meta.groupKey === 'assets' || ['home', 'prompt', 'scene', 'videos'].includes(route.name))
 const mobileMenuOpen = ref(false)
 
 // 默认展开当前路由所属分组
@@ -288,18 +277,12 @@ const openLogin = () => (loginOpen.value = true)
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-.header-left {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  font-size: 13px;
 }
 .header-right {
   display: flex;
   align-items: center;
   gap: 14px;
+  margin-inline-start: auto;
 }
 .header-points {
   display: flex;
@@ -369,7 +352,6 @@ const openLogin = () => (loginOpen.value = true)
   .asset-layout .app-content { padding: 15px 14px 24px; }
   .asset-layout .header-right { gap: 5px; }
   .asset-layout .header-points,
-  .asset-layout .header-right :deep(.ant-badge),
-  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:not(:last-child)) { display: none; }
+  .asset-layout .header-right :deep(.ant-badge) { display: none; }
 }
 </style>
