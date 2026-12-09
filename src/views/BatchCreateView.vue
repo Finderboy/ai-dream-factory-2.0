@@ -26,12 +26,13 @@
           <div class="cc-head"><h3>发起批量创作</h3><span class="cc-sub">基于场景配置生成</span></div>
 
           <div class="scene-summary">
-            <div class="ss-row"><span>提示词</span><span class="ss-val">{{ sceneSummary.prompt }}</span></div>
-            <div class="ss-row"><span>角色</span><span class="ss-val">{{ sceneSummary.role }}</span></div>
+            <div v-if="activeScene" class="ss-row"><span>场景</span><span class="ss-val" :title="activeScene.name">{{ activeScene.name }}</span></div>
+            <div class="ss-row"><span>提示词</span><span class="ss-val" :title="sceneSummary.prompt">{{ sceneSummary.prompt }}</span></div>
+            <div class="ss-row"><span>角色</span><span class="ss-val" :title="sceneSummary.role">{{ sceneSummary.role }}</span></div>
             <div class="ss-row"><span>尺寸</span><span class="ss-val">{{ sceneSummary.size }}</span></div>
             <div class="ss-row"><span>时长</span><span class="ss-val">{{ sceneSummary.duration }} 秒</span></div>
           </div>
-          <a-button type="link" size="small" class="ss-edit" @click="$router.push('/scene')">编辑场景配置 <ArrowRightOutlined /></a-button>
+          <a-button type="link" size="small" class="ss-edit" @click="editScene">编辑场景配置 <ArrowRightOutlined /></a-button>
 
           <div class="form-divider" />
 
@@ -74,7 +75,7 @@
               <div class="tr-icon">🎬</div>
               <div class="tr-main">
                 <div class="tr-title">{{ t.name }}</div>
-                <div class="tr-meta">{{ t.id }} · {{ t.role }} · {{ t.size }} · {{ t.time }}</div>
+                <div class="tr-meta">{{ t.id }} · {{ t.role }} · {{ t.size }}<template v-if="t.duration"> · {{ t.duration }} 秒</template> · {{ t.time }}</div>
                 <a-progress v-if="t.status === 'running'" :percent="t.progress" :strokeWidth="6" strokeColor="#7c5cff" :showInfo="false" class="tr-progress" />
               </div>
               <div class="tr-right">
@@ -109,24 +110,49 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   PlusOutlined, ArrowRightOutlined, ThunderboltOutlined,
   InfoCircleOutlined, ReloadOutlined
 } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
+import { customAssetRoles, publicAssetRoles } from '../data/assetStore'
 import { createPlans, createTasks, taskStatusMap } from '../data/mock'
+import { builtInPromptTemplates } from '../data/promptCatalog'
+import { savedPromptRecords, savedPromptTemplates } from '../data/promptWorkspace'
+import { savedVideoScenes } from '../data/sceneWorkspace'
 
+const route = useRoute()
+const router = useRouter()
 const plans = ref([...createPlans])
 const currentPlanId = ref(1)
 const currentPlan = computed(() => plans.value.find((p) => p.id === currentPlanId.value))
 const planPercent = computed(() => Math.round(((currentPlan.value?.done || 0) / (currentPlan.value?.total || 1)) * 100))
 
-const sceneSummary = reactive({
+const defaultSceneSummary = {
   prompt: '美妆新品 30 秒口播（来自场景配置）',
   role: '智青',
   size: '9:16',
   duration: 30
+}
+const activeScene = computed(() => savedVideoScenes.value.find(({ id }) => id === route.query.scene))
+const sceneSummary = computed(() => {
+  const scene = activeScene.value
+  if (!scene) return defaultSceneSummary
+
+  const prompts = [...builtInPromptTemplates, ...savedPromptRecords.value, ...savedPromptTemplates.value, ...(scene.customPrompts || [])]
+  const roles = [...publicAssetRoles, ...customAssetRoles.value]
+  return {
+    prompt: scene.promptIds.map((id) => prompts.find((prompt) => prompt.id === id)?.title ?? '已移除的提示词').join('、') || '未选择',
+    role: scene.roleIds.map((id) => roles.find((role) => role.id === id)?.name ?? '已移除的角色').join('、') || '未选择',
+    size: scene.size,
+    duration: scene.duration
+  }
+})
+const editScene = () => router.push({
+  name: 'scene',
+  query: activeScene.value ? { edit: activeScene.value.id } : {}
 })
 const batchCount = ref(6)
 const starting = ref(false)
@@ -136,14 +162,16 @@ const queuedCount = computed(() => tasks.value.filter((t) => t.status === 'queue
 
 const startBatch = () => {
   starting.value = true
+  const { role, size, duration } = sceneSummary.value
   setTimeout(() => {
     const now = new Date()
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
     const newTasks = Array.from({ length: batchCount.value }, (_, i) => ({
       id: `TK${stamp}${String(i + 20).padStart(3, '0')}`,
       name: `${currentPlan.value.name}-批量 ${i + 1}`,
-      role: sceneSummary.role,
-      size: sceneSummary.size,
+      role,
+      size,
+      duration,
       progress: 0,
       status: 'queued',
       time: now.toLocaleString('zh-CN', { hour12: false })

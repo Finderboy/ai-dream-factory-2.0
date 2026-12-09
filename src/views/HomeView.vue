@@ -1,281 +1,235 @@
 <template>
-  <div class="home">
-    <!-- 欢迎 + 账户卡片 -->
-    <div class="welcome-card">
-      <div class="wc-left">
-        <div class="wc-greeting">下午好，摘星AI <span class="wave">👋</span></div>
-        <div class="wc-sub">今天也要高效创作呀～ 从提示词开始，一键批量生成你的 AI 视频。</div>
-        <div class="wc-chips">
-          <span class="wc-chip"><CheckCircleFilled /> 企业专业版</span>
-          <span class="wc-chip"><SafetyCertificateFilled /> 已实名认证</span>
-          <span class="wc-chip"><ThunderboltFilled /> 算力充足</span>
+  <main class="home-workspace">
+    <h1 class="home-title">首页</h1>
+    <nav class="home-launch-grid" aria-label="创作快捷入口">
+      <RouterLink v-for="item in launchItems" :key="item.key" :to="item.to" class="home-launch" :class="item.key">
+        <img class="launch-art" :src="item.image" alt="" decoding="async">
+        <span class="launch-wash" aria-hidden="true"></span>
+        <div class="launch-copy">
+          <h2>{{ item.title }}</h2>
+          <p>{{ item.description }}</p>
+          <span class="launch-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
         </div>
-      </div>
-      <div class="wc-right">
-        <div class="wc-ring">
-          <a-progress type="circle" :percent="74" :size="112" strokeColor="#9b7bff" trailColor="#efeaff">
-            <template #format="percent"><span class="ring-num">{{ percent }}<small>%</small></span></template>
-          </a-progress>
-          <div class="ring-label">本月算力使用</div>
-        </div>
-      </div>
-    </div>
+      </RouterLink>
+    </nav>
 
-    <!-- 数据概览 -->
-    <div class="stat-grid">
-      <StatCard label="剩余算力" :value="accountInfo.points.toLocaleString()" suffix="点" hint="本月已用 37,400" color="#7c5cff" icon="thunderbolt" />
-      <StatCard label="创作中任务" value="2" suffix="个" hint="1 个排队中" color="#ff9e5e" icon="video" />
-      <StatCard label="本月成片" value="48" suffix="条" hint="较上月 +12" color="#4fc3a1" icon="check" />
-      <StatCard label="视频集总数" value="6" suffix="个" hint="含 2 个漫剧长片" color="#ff7a9c" icon="folder" />
-    </div>
-
-    <!-- 快捷入口 -->
-    <div class="section-card">
-      <div class="section-title">
-        <h2>快捷入口</h2>
-        <span class="section-hint">常用功能，一步直达</span>
-      </div>
-      <div class="quick-grid">
-        <div v-for="q in quickEntries" :key="q.key" class="quick-card" @click="go(q.route)">
-          <div class="qc-icon" :style="{ background: q.color + '1a', color: q.color }">
-            <component :is="iconMap[q.icon]" />
-          </div>
-          <div class="qc-text">
-            <div class="qc-title">{{ q.title }}</div>
-            <div class="qc-desc">{{ q.desc }}</div>
-          </div>
-          <RightOutlined class="qc-arrow" />
-        </div>
-      </div>
-    </div>
-
-    <!-- 流程引导 -->
-    <div class="section-card">
-      <div class="section-title">
-        <h2>创作流程引导</h2>
-        <span class="section-hint">从灵感到成片，六步走完</span>
-      </div>
-      <div class="flow-line">
-        <template v-for="(step, i) in flowSteps" :key="step.title">
-          <div class="flow-step" @click="go(step.route)">
-            <div class="fs-index">{{ i + 1 }}</div>
-            <div class="fs-name">{{ step.title }}</div>
-            <div class="fs-desc">{{ step.desc }}</div>
-          </div>
-          <div v-if="i < flowSteps.length - 1" class="flow-arrow"><RightOutlined /></div>
-        </template>
-      </div>
-    </div>
-
-    <!-- 最近任务 + 最近发布 -->
-    <a-row :gutter="16" class="bottom-row">
-      <a-col :span="14">
-        <div class="section-card tight">
-          <div class="section-title">
-            <h2>最近创作任务</h2>
-            <a class="link" @click="go('/records')">查看全部 &gt;</a>
-          </div>
-          <a-list :data-source="createTasks.slice(0, 4)" size="small">
-            <template #renderItem="{ item }">
-              <a-list-item>
-                <a-list-item-meta>
-                  <template #avatar><div class="task-avatar">🎬</div></template>
-                  <template #title><span class="task-name">{{ item.name }}</span></template>
-                  <template #description><span class="task-time">{{ item.id }} · {{ item.time }}</span></template>
-                </a-list-item-meta>
-                <div class="task-right">
-                  <a-tag :color="taskStatusMap[item.status].color">{{ taskStatusMap[item.status].text }}</a-tag>
-                  <a-progress v-if="item.status === 'running'" :percent="item.progress" :showInfo="false" class="task-progress" strokeColor="#7c5cff" />
-                </div>
-              </a-list-item>
-            </template>
-          </a-list>
-        </div>
-      </a-col>
-      <a-col :span="10">
-        <div class="section-card tight">
-          <div class="section-title">
-            <h2>最近发布</h2>
-            <a class="link" @click="go('/publish-records')">查看全部 &gt;</a>
-          </div>
-          <div class="recent-list">
-            <div v-for="r in publishRecords.slice(0, 4)" :key="r.id" class="recent-item">
-              <div class="ri-platform" :style="{ background: platformColor(r.platform) }">{{ platformIcon(r.platform) }}</div>
-              <div class="ri-body">
-                <div class="ri-title">{{ r.video }}</div>
-                <div class="ri-sub">{{ r.account }} · {{ r.time.slice(5, 16) }}</div>
-              </div>
-              <a-tag :color="publishStatusMap[r.status].color" class="ri-tag">{{ publishStatusMap[r.status].text }}</a-tag>
-            </div>
-          </div>
-        </div>
-      </a-col>
-    </a-row>
-  </div>
+    <HomeWorkspaceOverview />
+    <HomeAssetShelves class="home-browse" />
+  </main>
 </template>
 
 <script setup>
-import { useRouter } from 'vue-router'
-import {
-  CheckCircleFilled,
-  SafetyCertificateFilled,
-  ThunderboltFilled,
-  RightOutlined,
-  BulbOutlined,
-  PictureOutlined,
-  ThunderboltOutlined,
-  RocketOutlined
-} from '@ant-design/icons-vue'
-import StatCard from '../components/StatCard.vue'
-import {
-  accountInfo,
-  quickEntries,
-  flowSteps,
-  createTasks,
-  taskStatusMap,
-  publishRecords,
-  publishStatusMap
-} from '../data/mock'
+import { RouterLink } from 'vue-router'
+import { ArrowRightOutlined } from '@ant-design/icons-vue'
+import HomeWorkspaceOverview from '../components/HomeWorkspaceOverview.vue'
+import HomeAssetShelves from '../components/HomeAssetShelves.vue'
 
-const router = useRouter()
-const go = (path) => router.push(path)
-const iconMap = {
-  bulb: BulbOutlined,
-  scene: PictureOutlined,
-  thunderbolt: ThunderboltOutlined,
-  rocket: RocketOutlined
-}
-const platformIcon = (p) => ({ 抖音: '♪', 快手: 'K', 视频号: '视', 小红书: '红' }[p] || '·')
-const platformColor = (p) => ({ 抖音: '#161823', 快手: '#ff6600', 视频号: '#07c160', 小红书: '#ff2442' }[p] || '#999')
+const launchItems = [
+  {
+    key: 'launch-role',
+    title: 'AI 人物角色定制',
+    description: '上传人物照片，创建专属出镜角色。',
+    to: { name: 'role', query: { action: 'customize' } },
+    image: '/assets/home/launch-role.webp'
+  },
+  {
+    key: 'launch-batch',
+    title: '批量 AI 视频创作',
+    description: '配置创作计划，批量生成视频作品。',
+    to: { name: 'batch' },
+    image: '/assets/home/launch-batch.webp'
+  },
+  {
+    key: 'launch-drama',
+    title: 'AI 漫剧',
+    description: '从剧本出发，组织角色、场景与分镜。',
+    to: { name: 'drama-create' },
+    image: '/assets/home/launch-drama.webp'
+  },
+  {
+    key: 'launch-matrix',
+    title: 'AI 矩阵营销',
+    description: '选择成片和账号，创建矩阵发布任务。',
+    to: { name: 'publish' },
+    image: '/assets/home/launch-matrix.webp'
+  }
+]
 </script>
 
 <style scoped>
-.home { max-width: 1440px; margin: 0 auto; }
-.welcome-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 28px;
-  border-radius: 14px;
-  background: linear-gradient(110deg, #7c5cff 0%, #9b7bff 55%, #b79bff 100%);
-  color: #fff;
-  position: relative;
-  overflow: hidden;
-}
-.welcome-card::after {
-  content: '';
-  position: absolute;
-  right: -60px;
-  top: -90px;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-}
-.wc-greeting { font-size: 22px; font-weight: 700; }
-.wave { font-size: 20px; }
-.wc-sub { margin-top: 8px; font-size: 13px; opacity: 0.9; }
-.wc-chips { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-.wc-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  padding: 4px 12px;
-  border-radius: 14px;
-  font-size: 12px;
-}
-.wc-right { position: relative; z-index: 1; display: flex; align-items: center; }
-.wc-ring { text-align: center; }
-.ring-num { font-size: 24px; font-weight: 700; color: #fff; }
-.ring-num small { font-size: 12px; }
-.ring-label { margin-top: 6px; font-size: 11px; opacity: 0.9; }
-
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin: 18px 0;
-}
-
-.section-card {
+.home-workspace {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 17px 18px 25px;
+  border: 1px solid #ececf4;
+  border-radius: 16px;
   background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 22px;
-  margin-bottom: 18px;
+  box-shadow: 0 3px 12px #25214705;
 }
-.section-card.tight { padding: 18px 20px; margin-bottom: 0; height: 100%; }
-.section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-.section-title h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.section-hint { font-size: 12px; color: var(--text-sub); }
-.link { font-size: 12px; color: var(--text-sub); cursor: pointer; }
-.link:hover { color: var(--primary); }
 
-.quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.quick-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.2s;
+.home-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.quick-card:hover { border-color: #c9b9ff; box-shadow: 0 6px 18px rgba(124, 92, 255, 0.1); transform: translateY(-2px); }
-.qc-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-.qc-text { min-width: 0; }
-.qc-title { font-size: 14px; font-weight: 600; }
-.qc-desc { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
-.qc-arrow { color: #c8ccd8; font-size: 11px; margin-left: auto; }
 
-.flow-line { display: flex; align-items: center; }
-.flow-step {
-  flex: 1;
-  text-align: center;
-  cursor: pointer;
-  padding: 6px 4px;
-  border-radius: 10px;
-  transition: background 0.2s;
+.home-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 21px;
 }
-.flow-step:hover { background: #f7f4ff; }
-.fs-index {
-  width: 34px;
-  height: 34px;
-  margin: 0 auto 8px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #9b7bff, #7c5cff);
+
+.home-browse { margin-top: 16px; }
+
+.home-launch {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: clamp(162px, 14vw, 225px);
+  overflow: hidden;
+  align-items: center;
+  isolation: isolate;
+  border-radius: 13px;
+  background: var(--launch-color);
   color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(124, 92, 255, 0.25);
+  transition: box-shadow 180ms ease, transform 180ms ease;
 }
-.fs-name { font-size: 13px; font-weight: 600; }
-.fs-desc { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
-.flow-arrow { color: #d6d9e3; font-size: 12px; padding: 0 2px 22px; }
 
-.bottom-row { margin-top: 0; }
-.task-avatar { width: 34px; height: 34px; border-radius: 8px; background: #f3efff; display: flex; align-items: center; justify-content: center; font-size: 16px; }
-.task-name { font-size: 13px; font-weight: 500; }
-.task-time { font-size: 11px; color: var(--text-sub); }
-.task-right { display: flex; align-items: center; gap: 12px; }
-.task-progress { width: 90px; margin: 0; }
+.home-launch:hover {
+  transform: translateY(-2px);
+  color: #fff;
+  box-shadow: 0 8px 18px var(--launch-shadow);
+}
 
-.recent-list { display: flex; flex-direction: column; gap: 10px; }
-.recent-item { display: flex; align-items: center; gap: 10px; }
-.ri-platform { width: 30px; height: 30px; border-radius: 8px; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
-.ri-body { min-width: 0; flex: 1; }
-.ri-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ri-sub { font-size: 10px; color: var(--text-sub); margin-top: 2px; }
-.ri-tag { margin: 0; font-size: 10px; }
+.home-launch:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.launch-role {
+  --launch-color: #b35318;
+  --launch-mid: #bb631e;
+  --launch-shadow: #b85a2b42;
+  --launch-glow: #ffd987;
+}
+
+.launch-batch {
+  --launch-color: #633dc7;
+  --launch-mid: #6b46cb;
+  --launch-shadow: #6943cc41;
+  --launch-glow: #d2bfff;
+}
+
+.launch-drama {
+  --launch-color: #1749b7;
+  --launch-mid: #2358ce;
+  --launch-shadow: #2359cb41;
+  --launch-glow: #a8ccff;
+}
+
+.launch-matrix {
+  --launch-color: #231936;
+  --launch-mid: #211538;
+  --launch-shadow: #36205c4c;
+  --launch-glow: #c986dc;
+}
+
+.launch-art {
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 0 auto;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% 52%;
+  transition: transform 230ms ease;
+}
+
+.launch-matrix .launch-art { width: 78%; }
+.home-launch:hover .launch-art { transform: scale(1.04); }
+
+.launch-wash {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--launch-glow) 22%, transparent), transparent 61%),
+    linear-gradient(90deg, var(--launch-color) 0%, var(--launch-mid) 33%, color-mix(in srgb, var(--launch-mid) 65%, transparent) 51%, transparent 76%);
+}
+
+.launch-copy {
+  width: 100%;
+  padding: 18px clamp(12px, 1.48vw, 24px);
+}
+
+.launch-copy h2 {
+  max-width: 94%;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(16px, 1.5vw, 24px);
+  font-weight: 740;
+  line-height: 1.24;
+  letter-spacing: -.025em;
+  text-shadow: 0 1px 5px #1c123439;
+}
+
+.launch-copy p {
+  max-width: min(61%, 178px);
+  margin: 7px 0 14px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.55;
+  text-shadow: 0 1px 4px #13082f40;
+}
+
+.launch-arrow {
+  display: grid;
+  width: 33px;
+  height: 33px;
+  place-items: center;
+  border: 1px solid #ffffff45;
+  border-radius: 8px;
+  background: #ffffff30;
+  font-size: 15px;
+  transition: background 180ms ease, transform 180ms ease;
+}
+
+.home-launch:hover .launch-arrow {
+  transform: translateX(2px);
+  background: #ffffff50;
+}
+
+@media (max-width: 1120px) {
+  .home-launch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .home-launch { min-height: 176px; }
+  .launch-art { width: 64%; }
+  .launch-copy h2 { font-size: 20px; }
+}
+
+@media (max-width: 720px) {
+  .home-workspace { padding: 11px 12px 20px; border-radius: 12px; }
+  .home-launch-grid { margin-bottom: 17px; gap: 9px; }
+  .home-launch { min-height: 136px; border-radius: 10px; }
+  .launch-art,
+  .launch-matrix .launch-art { width: 84%; }
+  .launch-copy { padding: 12px 10px; }
+  .launch-copy h2 { font-size: 16px; }
+  .launch-copy p { max-width: 72%; margin: 5px 0 8px; font-size: 11px; }
+  .launch-arrow { width: 29px; height: 29px; font-size: 13px; }
+}
+
+@media (max-width: 360px) {
+  .home-launch { min-height: 122px; }
+  .launch-copy h2 { font-size: 14px; }
+  .launch-copy p { max-width: 82%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-launch, .launch-art, .launch-arrow { transition: none; }
+}
 </style>

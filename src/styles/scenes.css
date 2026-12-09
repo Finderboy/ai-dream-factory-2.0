@@ -1,0 +1,159 @@
+.video-scene .page-header { margin-bottom: 10px; }
+.scene-tabs > :deep(.ant-tabs-nav) { margin-bottom: 18px; }
+.scene-tabs :deep(.ant-tabs-tab) { padding: 11px 4px; color: #615c74; }
+.scene-tabs :deep(.ant-tabs-tab .anticon) { margin-inline-end: 6px; }
+.scene-tabs :deep(.ant-tabs-tab-active .ant-tabs-tab-btn) { color: var(--primary-deep); font-weight: 650; }
+.scene-tabs :deep(.ant-tabs-ink-bar) { background: var(--primary); }
+.scene-tab-count { margin-left: 5px; border-radius: 8px; background: #f0ecf8; padding: 1px 6px; color: #6a5989; font-size: 11px; }
+
+.scene-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  margin: 0 0 16px;
+  list-style: none;
+}
+.scene-steps li { min-width: 0; display: flex; align-items: center; }
+.scene-steps li:not(:last-child)::after {
+  content: '';
+  height: 1px;
+  min-width: 8px;
+  flex: 1;
+  margin-inline: 16px 1px;
+  background: #e9e4f6;
+}
+.scene-steps li:has(.step-done):not(:last-child)::after { background: #b9a2fa; }
+.scene-step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 48px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #342d4a;
+  text-align: start;
+  cursor: pointer;
+}
+.scene-step:hover, .scene-step:focus-visible { background: #f6f2ff; }
+.step-number {
+  display: grid;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border: 1px solid #e5d9fd;
+  border-radius: 50%;
+  background: #f5f0ff;
+  color: #744fcf;
+  font-size: 13px;
+  font-weight: 700;
+}
+.step-active .step-number { border-color: #7c5cff; background: #7855ef; color: #fff; box-shadow: 0 0 0 3px #eee6fe; }
+.step-active .step-copy strong { color: var(--primary-deep); }
+.step-copy { display: grid; min-width: 0; gap: 2px; }
+.step-copy strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.step-copy small { color: #6e6880; font-size: 11px; white-space: nowrap; }
+
+.scene-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(262px, 300px);
+  align-items: start;
+  gap: 16px;
+}
+.scene-summary {
+  position: sticky;
+  top: 14px;
+  min-width: 0;
+  padding: 16px;
+}
+.summary-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+.summary-header h2 { margin: 0; font-size: 16px; font-weight: 730; color: #2c2540; }
+.summary-state { border-radius: 7px; padding: 2px 8px; background: #f0eaff; color: #6447ad; font-size: 11px; font-weight: 650; }
+.scene-summary label { display: block; margin: 0 0 5px; color: #534d68; font-size: 12px; font-weight: 650; }
+.scene-name-field label span, .scene-field-error { color: #bd3b5b; }
+.scene-field-error { margin: 5px 0 0; font-size: 12px; }
+.scene-config-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px 9px;
+  margin: 13px 0 16px;
+}
+.scene-config-fields > div { min-width: 0; }
+.scene-config-hint { display: block; margin-top: 4px; color: #756c88; font-size: 11px; }
+.scene-config-fields :deep(.ant-select), .scene-config-fields :deep(.ant-input-number) { width: 100%; }
+
+.summary-metrics { display: grid; gap: 10px; margin-bottom: 13px; }
+.summary-metric { display: flex; gap: 8px; align-items: center; }
+.metric-icon { flex: 0 0 28px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #f2ebff; color: #7853d5; }
+.metric-data { min-width: 0; flex: 1; font-size: 12px; color: #69617f; }
+.metric-data > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.metric-data strong { font-size: 14px; color: #302844; font-variant-numeric: tabular-nums; }
+.metric-track { height: 3px; margin-top: 4px; overflow: hidden; border-radius: 5px; background: #edebf3; }
+.metric-track > span { display: block; height: 100%; border-radius: inherit; background: #825bf9; transition: width 160ms ease; }
+
+.summary-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #e8defe;
+  border-radius: 9px;
+  background: #f7f2ff;
+  color: #6545ba;
+  font-size: 12px;
+}
+.summary-total > div { display: grid; gap: 3px; }
+.summary-total > div span { color: #766697; font-size: 11px; }
+.summary-total > span strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+.summary-details { margin-top: 14px; max-height: 154px; overflow: auto; scrollbar-width: thin; }
+.summary-details h3 { margin: 0 0 6px; font-size: 13px; color: #3a314c; }
+.summary-detail:not(:empty) { margin-top: 7px; }
+.summary-detail > span { color: #756d86; font-size: 11px; }
+.summary-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.summary-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid #eadfff;
+  border-radius: 5px;
+  background: #f7f2ff;
+  color: #6745be;
+  cursor: pointer;
+  font-size: 11px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.summary-chips button:hover { border-color: #b69bf9; color: #54329f; }
+.summary-chips :deep(.anticon) { flex: none; font-size: 8px; }
+.summary-note { margin: 10px 0 0; font-size: 12px; color: #726b84; }
+
+.summary-actions, .scene-prompt-form { display: grid; gap: 8px; }
+.summary-actions { margin-top: 13px; padding-top: 12px; border-top: 1px solid #eeebf4; }
+.scene-prompt-form label { color: #544a6b; font-size: 13px; font-weight: 650; }
+.scene-prompt-form :deep(.ant-input) { border-radius: 7px; }
+
+@media (max-width: 1020px) {
+  .scene-editor-grid { grid-template-columns: minmax(0, 1fr) minmax(225px, 260px); gap: 11px; }
+  .scene-summary { padding: 12px; }
+}
+@media (max-width: 900px) {
+  .scene-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .scene-summary { position: static; }
+}
+@media (max-width: 570px) {
+  .scene-steps { gap: 2px; padding: 6px 5px; }
+  .scene-steps li:not(:last-child)::after { display: none; }
+  .scene-step { gap: 5px; padding: 4px 2px; }
+  .step-number { flex-basis: 22px; width: 22px; height: 22px; font-size: 11px; }
+  .step-copy strong { font-size: 11px; }
+  .step-copy small { font-size: 10px; }
+}

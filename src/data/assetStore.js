@@ -3,16 +3,17 @@ import { roles as roleSeeds } from './mock'
 
 const storagePrefix = 'dreamfactory-assets:'
 
-function savedRef(key, initialValue) {
-  let value = initialValue
+export function readSavedAsset(key, fallback) {
   try {
     const stored = localStorage.getItem(storagePrefix + key)
-    if (stored !== null) value = JSON.parse(stored) ?? initialValue
+    return stored === null ? fallback : JSON.parse(stored) ?? fallback
   } catch {
-    // A newly opened workspace can still run with its sample data.
+    return fallback
   }
+}
 
-  const state = ref(value)
+export function savedRef(key, initialValue) {
+  const state = ref(readSavedAsset(key, initialValue))
   watch(state, (updated) => {
     try {
       localStorage.setItem(storagePrefix + key, JSON.stringify(updated))

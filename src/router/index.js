@@ -22,7 +22,7 @@ export const menuGroups = [
     key: 'assets',
     title: '我的 AI 资产',
     icon: 'appstore',
-    overview: { key: 'assets', title: '资产总览', route: '/assets' },
+    // overview: { key: 'assets', title: '资产总览', route: '/assets' },
     children: [
       { key: 'knowledge', title: '企业知识库', route: '/knowledge' },
       { key: 'role', title: 'AI 角色', route: '/role' },

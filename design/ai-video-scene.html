@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 视频场景 · 三步多选 UI 设计稿</title>
+<style>
+:root{
+  /* 色板 */
+  --c-primary:#7c5cff; --c-primary-deep:#5b3df5;
+  --c-primary-soft:#f3efff; --c-primary-soft2:#f7f4ff;
+  --c-grad:linear-gradient(135deg,#8b6cff 0%,#6a49f5 100%);
+  --c-text:#1f2330; --c-text-sub:#8a8fa3; --c-text-mute:#b0b4c2;
+  --c-bg:#f7f8fc; --c-surface:#ffffff;
+  --c-border:#eef0f6; --c-border-strong:#d8dbe5;
+  --c-success:#16a34a; --c-success-soft:#eefaf1;
+  --c-warning:#f59e0b; --c-warning-soft:#fff8e8;
+  --c-danger:#ef4444; --c-danger-soft:#fef2f2;
+  /* 形状 */
+  --r-control:8px; --r-card:12px; --sp:8px;
+  --shadow-1:0 2px 12px rgba(31,35,48,.05);
+  --shadow-2:0 10px 30px rgba(31,35,48,.14);
+  /* 字阶 */
+  --fs-title:22px; --fs-h2:16px; --fs-h3:14px; --fs-body:14px; --fs-aux:12px; --fs-num:28px;
+  --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);font-size:var(--fs-body);line-height:1.7;color:var(--c-text);background:var(--c-bg);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+.ic.lg{width:20px;height:20px}
+.ic.sm{width:13px;height:13px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 外壳：复刻现有后台 ---------- */
+.shell{display:flex;min-height:100vh}
+.sider{width:208px;flex:none;background:var(--c-surface);border-right:1px solid var(--c-border);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{height:56px;display:flex;align-items:center;gap:4px;padding:0 18px;white-space:nowrap;flex:none}
+.brand-star{font-size:20px;color:var(--c-primary)}
+.brand-name{font-size:18px;font-weight:800;letter-spacing:1px;color:var(--c-primary);font-style:italic}
+.brand-sub{font-size:14px;font-weight:700;color:#33384d}
+.side-menu{flex:1;overflow-y:auto;padding:8px 0;font-size:13px}
+.sm-group{padding:14px 18px 6px;font-size:11px;color:var(--c-text-mute);letter-spacing:.5px}
+.sm-item{height:38px;line-height:38px;margin:2px 8px;padding:0 14px;border-radius:6px;color:#5a5f72;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.sm-item.child{padding-left:38px;font-size:12px;height:34px;line-height:34px}
+.sm-item.active{background:var(--c-primary-soft);color:var(--c-primary-deep);font-weight:600}
+.sm-item:not(.active):hover{background:#faf8ff;color:var(--c-primary)}
+.sider-foot{padding:12px 18px 16px;font-size:11px;color:var(--c-text-sub);border-top:1px solid var(--c-border);flex:none}
+.sf-line{display:flex;align-items:center;gap:6px}
+.sf-line .dot{width:6px;height:6px;border-radius:50%;background:#52c41a}
+.sf-sub{margin-top:4px;color:var(--c-text-mute)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:56px;flex:none;background:var(--c-surface);border-bottom:1px solid var(--c-border);display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px}
+.crumb{color:var(--c-text-sub);display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb b{color:var(--c-text);font-weight:600}
+.top-right{display:flex;align-items:center;gap:14px}
+.points{display:flex;align-items:center;gap:6px;color:var(--c-primary);font-weight:600;background:var(--c-primary-soft);padding:4px 12px;border-radius:14px}
+.icon-btn{border:0;background:transparent;color:var(--c-text-sub);padding:6px;border-radius:6px;display:flex}
+.icon-btn:hover{background:var(--c-bg);color:var(--c-primary)}
+.content{width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 40px}
+
+/* ---------- 通用控件 ---------- */
+.card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-card);box-shadow:var(--shadow-1)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--c-border-strong);background:var(--c-surface);color:#5a5f72;border-radius:var(--r-control);font-size:13px;font-weight:600;transition:background .15s,border-color .15s,transform .1s,box-shadow .15s;white-space:nowrap}
+.btn:hover{border-color:var(--c-primary);color:var(--c-primary-deep);background:var(--c-primary-soft2)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.42;cursor:not-allowed;transform:none;border-color:var(--c-border-strong);color:var(--c-text-mute);background:var(--c-surface)}
+.btn.primary{background:var(--c-grad);border-color:transparent;color:#fff;box-shadow:0 4px 12px rgba(108,73,245,.22)}
+.btn.primary:hover{filter:brightness(1.06);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--c-primary-soft2)}
+.btn.sm{height:28px;padding:0 10px;font-size:12px}
+.btn.danger:hover{border-color:var(--c-danger);color:var(--c-danger);background:var(--c-danger-soft)}
+.input,.select{height:34px;border:1px solid var(--c-border-strong);border-radius:var(--r-control);background:var(--c-surface);padding:0 10px;font-size:13px;transition:border-color .15s,box-shadow .15s}
+.input::placeholder{color:var(--c-text-mute)}
+.input:focus,.select:focus{outline:none;border-color:var(--c-primary);box-shadow:0 0 0 3px var(--c-primary-soft)}
+.search-wrap{position:relative;display:flex;align-items:center;min-width:0}
+.search-wrap .ic{position:absolute;left:10px;color:var(--c-text-mute)}
+.search-wrap .input{padding-left:32px;width:100%}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:600;background:var(--c-primary-soft);color:var(--c-primary-deep)}
+.tag.gray{background:#f2f3f7;color:var(--c-text-sub)}
+.tag.green{background:var(--c-success-soft);color:var(--c-success)}
+.tag.amber{background:var(--c-warning-soft);color:#b45309}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--c-border-strong);border-radius:var(--r-control);background:var(--c-surface);font-size:12px;color:#5a5f72;transition:all .15s}
+.chip:hover{border-color:var(--c-primary);color:var(--c-primary-deep)}
+.chip.on{background:var(--c-primary-soft);border-color:var(--c-primary);color:var(--c-primary-deep);font-weight:600}
+.kbd{font-size:11px;color:var(--c-text-mute);border:1px solid var(--c-border-strong);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:#fafbfd;font-family:var(--font)}
+
+/* ---------- 页头 ---------- */
+.demo-note{display:flex;align-items:center;gap:8px;background:var(--c-warning-soft);border:1px solid #fde9b8;color:#92610a;border-radius:var(--r-control);padding:8px 12px;font-size:12px;margin-bottom:16px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.ph-title-line{display:flex;align-items:center;gap:10px}
+h1{font-size:var(--fs-title);font-weight:700;line-height:1.35;margin:0}
+.ph-desc{margin:6px 0 0;font-size:13px;color:var(--c-text-sub);line-height:1.7}
+.ph-actions{display:flex;gap:8px;flex:none}
+
+/* ---------- 步骤条 ---------- */
+.steps{display:flex;align-items:center;gap:0;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-card);padding:14px 20px;margin-bottom:16px;box-shadow:var(--shadow-1)}
+.step{display:flex;align-items:center;gap:10px;background:transparent;border:0;padding:6px 8px;border-radius:var(--r-control);text-align:left;transition:background .15s}
+.step:hover{background:var(--c-primary-soft2)}
+.step .bubble{width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:#f2f3f7;color:var(--c-text-mute);border:2px solid transparent;transition:all .18s}
+.step.done .bubble{background:var(--c-primary-soft);color:var(--c-primary-deep);border-color:#ded2ff}
+.step.active .bubble{background:var(--c-grad);color:#fff;box-shadow:0 0 0 4px var(--c-primary-soft)}
+.step .s-txt strong{display:block;font-size:var(--fs-h3);font-weight:600;line-height:1.4;color:var(--c-text)}
+.step.active .s-txt strong{color:var(--c-primary-deep)}
+.step .s-txt small{display:block;font-size:11px;color:var(--c-text-mute);line-height:1.5}
+.step .s-txt small b{color:var(--c-primary);font-weight:700}
+.connector{flex:1;height:2px;background:var(--c-border);margin:0 12px;min-width:16px;position:relative}
+.connector.done{background:linear-gradient(90deg,var(--c-primary),#c9b6ff)}
+.steps-tail{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--c-text-sub);padding-left:16px;border-left:1px solid var(--c-border);margin-left:16px;white-space:nowrap}
+
+/* ---------- 工作区两栏 ---------- */
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.picker{padding:18px 20px 20px;min-height:520px}
+.basket{padding:18px;position:sticky;top:16px}
+.sec-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sec-title{display:flex;align-items:center;gap:10px}
+.sec-no{width:26px;height:26px;flex:none;border-radius:50%;background:var(--c-primary-soft);color:var(--c-primary-deep);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.sec-head h2{font-size:var(--fs-h2);font-weight:700;line-height:1.4;margin:0}
+.sec-head p{font-size:12px;color:var(--c-text-sub);margin:2px 0 0;line-height:1.6}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--c-border);border-bottom:1px solid var(--c-border);margin-bottom:16px}
+.toolbar .search-wrap{width:200px}
+.cats{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.tool-right{display:flex;align-items:center;gap:6px;margin-left:auto}
+
+/* 素材卡 */
+.grid{display:grid;gap:12px}
+.grid.images{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.roles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid.prompts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.asset{position:relative;display:block;width:100%;text-align:left;background:var(--c-surface);border:2px solid var(--c-border);border-radius:var(--r-control);padding:6px;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s;overflow:hidden}
+.asset:hover{border-color:#c9b6ff;transform:translateY(-2px);box-shadow:0 8px 20px rgba(108,73,245,.12)}
+.asset:active{transform:translateY(0)}
+.asset.selected{border-color:var(--c-primary);background:var(--c-primary-soft2)}
+.asset .check{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;background:var(--c-surface);border:1.5px solid var(--c-border-strong);display:flex;align-items:center;justify-content:center;color:transparent;z-index:2;transition:all .15s}
+.asset.selected .check{background:var(--c-primary);border-color:var(--c-primary);color:#fff}
+.cover{height:108px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:38px;position:relative;overflow:hidden}
+.cover::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 26% 22%,rgba(255,255,255,.45),transparent 58%)}
+.cover .emoji{position:relative;z-index:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.12))}
+.cover .size-tag{position:absolute;right:8px;bottom:8px;z-index:2;font-size:10px;color:#fff;background:rgba(31,35,48,.42);padding:2px 6px;border-radius:4px;font-variant-numeric:tabular-nums}
+.asset .a-body{display:block;padding:8px 4px 4px}
+.asset .a-name{display:block;font-size:13px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asset .a-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;font-size:11px;color:var(--c-text-sub)}
+.asset.role .cover{height:92px}
+.asset.role .cover .avatar{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;position:relative;z-index:1;box-shadow:0 4px 12px rgba(31,35,48,.12)}
+.asset.role .a-body{text-align:center}
+.asset.prompt{padding:14px;min-height:126px}
+.asset.prompt .p-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.asset.prompt .p-title{font-size:13px;font-weight:700;line-height:1.5}
+.asset.prompt .p-text{font-size:12px;color:var(--c-text-sub);line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.asset.prompt .p-foot{margin-top:10px;font-size:11px;color:var(--c-text-mute);display:flex;align-items:center;gap:6px}
+
+/* 骨架 / 空态 */
+.skeleton{border:2px solid var(--c-border);border-radius:var(--r-control);padding:6px;background:var(--c-surface)}
+.sk{background:linear-gradient(90deg,#f1f2f7 25%,#e9ebf3 50%,#f1f2f7 75%);background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:6px}
+.sk.cover{height:108px}.sk.line{height:12px;margin:10px 4px 0}.sk.line.short{width:55%}
+@keyframes shimmer{to{background-position:-200% 0}}
+.empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:56px 16px;text-align:center;color:var(--c-text-sub)}
+.empty .ic{width:40px;height:40px;color:var(--c-border-strong)}
+.empty strong{color:var(--c-text);font-size:14px}
+.picker-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid var(--c-border)}
+.picker-foot .hint{font-size:11px;color:var(--c-text-mute);display:flex;align-items:center;gap:6px}
+
+/* ---------- 当前场景 / 统计 ---------- */
+.bk-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.bk-head h2{font-size:var(--fs-h2);font-weight:700;margin:0;line-height:1.4}
+.field-label{display:block;font-size:12px;font-weight:600;color:#5a5f72;margin:0 0 6px}
+.name-input{width:100%;height:36px;border:1px solid var(--c-border-strong);border-radius:var(--r-control);padding:0 10px;font-size:13px;transition:border-color .15s,box-shadow .15s}
+.name-input:focus{outline:none;border-color:var(--c-primary);box-shadow:0 0 0 3px var(--c-primary-soft)}
+.counts{margin:16px 0 12px;display:flex;flex-direction:column;gap:10px}
+.count-row{display:flex;align-items:center;gap:10px}
+.cr-icon{width:30px;height:30px;flex:none;border-radius:var(--r-control);background:var(--c-primary-soft);color:var(--c-primary-deep);display:flex;align-items:center;justify-content:center}
+.cr-main{flex:1;min-width:0}
+.cr-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.cr-line span{font-size:12px;color:#5a5f72}
+.cr-line b{font-size:16px;font-weight:700;color:var(--c-text);font-variant-numeric:tabular-nums}
+.cr-line b.zero{color:var(--c-text-mute)}
+.cr-bar{height:4px;border-radius:4px;background:#f0f1f6;margin-top:5px;overflow:hidden}
+.cr-bar i{display:block;height:100%;border-radius:4px;background:var(--c-grad);transition:width .3s}
+.total-box{background:linear-gradient(135deg,#f7f4ff,#f3efff);border:1px solid #e9e0ff;border-radius:var(--r-control);padding:14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.total-box .tb-label{font-size:12px;color:#6b5aa8;line-height:1.6}
+.total-box .tb-label small{display:block;font-size:11px;color:#9a8bc9}
+.total-box .tb-num{font-size:var(--fs-num);font-weight:800;color:var(--c-primary-deep);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.total-box .tb-num em{font-size:12px;font-style:normal;font-weight:600;margin-left:3px}
+.bk-sub{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;margin:0 0 8px}
+.chips{max-height:168px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px}
+.chip-group .cg-title{font-size:11px;color:var(--c-text-mute);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 6px 0 9px;margin:0 4px 4px 0;background:var(--c-primary-soft2);border:1px solid #e4d9ff;border-radius:6px;font-size:11px;color:var(--c-primary-deep);max-width:100%}
+.pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.pill button{border:0;background:transparent;color:#9a8bc9;padding:0 2px;display:flex;line-height:1}
+.pill button:hover{color:var(--c-danger)}
+.bk-empty{font-size:12px;color:var(--c-text-mute);padding:14px;background:#fafbfd;border:1px dashed var(--c-border-strong);border-radius:var(--r-control);text-align:center}
+.bk-actions{margin-top:16px;padding-top:14px;border-top:1px solid var(--c-border);display:flex;flex-direction:column;gap:8px}
+.bk-actions .btn.primary{height:40px;font-size:14px}
+.bk-hint{font-size:11px;color:var(--c-text-mute);line-height:1.6;text-align:center}
+.alert{display:flex;align-items:flex-start;gap:8px;padding:10px;border-radius:var(--r-control);font-size:12px;line-height:1.6;margin-bottom:4px}
+.alert.error{background:var(--c-danger-soft);border:1px solid #fecaca;color:#b91c1c}
+.alert button{margin-left:auto;border:0;background:transparent;color:inherit;padding:0;display:flex}
+
+/* ---------- 场景列表 ---------- */
+.list{margin-top:16px;padding:18px 20px 8px}
+.list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.list-head .lh-left{display:flex;align-items:center;gap:10px}
+.list-head h2{font-size:var(--fs-h2);font-weight:700;margin:0}
+.list-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.table-wrap{overflow-x:auto;border:1px solid var(--c-border);border-radius:var(--r-control)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+thead th{background:#fafbfd;text-align:left;font-size:12px;font-weight:600;color:#5a5f72;height:40px;padding:0 12px;border-bottom:1px solid var(--c-border);white-space:nowrap}
+thead th.sortable{cursor:pointer;user-select:none}
+thead th.sortable:hover{color:var(--c-primary-deep);background:var(--c-primary-soft2)}
+thead th .ic{width:12px;height:12px;opacity:.45;margin-left:3px;vertical-align:-2px}
+thead th.on .ic{opacity:1;color:var(--c-primary)}
+tbody td{height:52px;padding:0 12px;border-bottom:1px solid var(--c-border);white-space:nowrap;color:#5a5f72}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#faf9ff}
+tbody tr.flash td{animation:flash 2s ease-out}
+@keyframes flash{0%{background:#e7f8ee}100%{background:transparent}}
+.t-name{font-weight:600;color:var(--c-text);display:flex;align-items:center;gap:8px}
+.t-name .ic{color:var(--c-primary)}
+.t-num{font-variant-numeric:tabular-nums;font-weight:600;color:var(--c-text)}
+.t-total{font-variant-numeric:tabular-nums;font-weight:700;color:var(--c-primary-deep)}
+.row-actions{display:flex;gap:4px}
+.mini{width:28px;height:28px;border:1px solid transparent;background:transparent;border-radius:6px;color:var(--c-text-sub);display:flex;align-items:center;justify-content:center;transition:all .15s}
+.mini:hover{border-color:var(--c-border-strong);background:var(--c-surface);color:var(--c-primary-deep)}
+.mini.danger:hover{color:var(--c-danger);border-color:#fecaca;background:var(--c-danger-soft)}
+input[type=checkbox]{width:15px;height:15px;accent-color:var(--c-primary);cursor:pointer;vertical-align:middle}
+.table-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:44px;color:var(--c-text-sub);font-size:13px}
+.table-empty .ic{width:36px;height:36px;color:var(--c-border-strong)}
+.list-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px 6px;font-size:12px;color:var(--c-text-sub);flex-wrap:wrap}
+.pager{display:flex;align-items:center;gap:6px}
+.pager .pg{min-width:28px;height:28px;border:1px solid var(--c-border-strong);border-radius:6px;background:var(--c-surface);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--c-text-sub)}
+.pager .pg.on{background:var(--c-primary-soft);border-color:var(--c-primary);color:var(--c-primary-deep);font-weight:700}
+.pager .pg:disabled{opacity:.4}
+
+/* ---------- 反馈 ---------- */
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;display:flex;align-items:center;gap:10px;background:var(--c-surface);border:1px solid var(--c-border);border-left:4px solid var(--c-success);border-radius:var(--r-control);box-shadow:var(--shadow-2);padding:12px 16px;font-size:13px;font-weight:600;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s;max-width:360px}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast .ic{color:var(--c-success)}
+.toast.error{border-left-color:var(--c-danger)}
+.toast.error .ic{color:var(--c-danger)}
+.ctxmenu{position:fixed;z-index:70;min-width:150px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-control);box-shadow:var(--shadow-2);padding:6px;display:none}
+.ctxmenu.show{display:block}
+.ctxmenu button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:8px 10px;border-radius:6px;font-size:12px;text-align:left;color:#5a5f72}
+.ctxmenu button:hover{background:var(--c-primary-soft2);color:var(--c-primary-deep)}
+.ctxmenu button.danger:hover{background:var(--c-danger-soft);color:var(--c-danger)}
+.ctxmenu hr{border:0;border-top:1px solid var(--c-border);margin:4px 0}
+
+/* ---------- 窄屏降级 ---------- */
+@media (max-width:1200px){
+  .workspace{grid-template-columns:1fr}
+  .basket{position:static}
+  .grid.images{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid.roles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .basket{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+  .basket .bk-head,.basket .field-group,.basket .bk-actions{grid-column:1/-1}
+}
+@media (max-width:900px){
+  .sider{display:none}
+  .content{padding:16px 14px 32px}
+  .steps{padding:12px;overflow-x:auto}
+  .steps-tail{display:none}
+  .grid.prompts{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .grid.images,.grid.roles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .basket{display:block}
+  .page-head{flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L7 20"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-3.6 3.2-6 7.5-6s7.5 2.4 7.5 6"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 20h4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l9.5 17H2.5z"/><path d="M12 9v5M12 17.5v.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M8 5L5 8M8 5l3 3M16 19V5M16 19l-3-3M16 19l3-3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.3 1.2 6.1L12 16.9 6.6 19.8l1.2-6.1L3.3 9.4l6.1-.8z"/></symbol>
+</svg>
+
+<div class="shell">
+  <aside class="sider">
+    <div class="brand"><span class="brand-star">✦</span><span class="brand-name">摘星</span><span class="brand-sub">AI梦工厂</span></div>
+    <nav class="side-menu">
+      <div class="sm-item"><svg class="ic"><use href="#i-star"/></svg>首页</div>
+      <div class="sm-group">我的 AI 资产</div>
+      <div class="sm-item child">企业知识库</div><div class="sm-item child">AI 角色</div><div class="sm-item child">我的素材库</div>
+      <div class="sm-group">AI 视频创作</div>
+      <div class="sm-item child">AI 视频提示词</div>
+      <div class="sm-item child active"><svg class="ic sm"><use href="#i-layers"/></svg>AI 视频场景</div>
+      <div class="sm-item child">批量创作</div><div class="sm-item child">AI 视频创作记录</div>
+      <div class="sm-group">我的视频集 / 矩阵营销</div>
+      <div class="sm-item child">AI 视频集</div><div class="sm-item child">发布任务</div>
+      <div class="sm-group">用户中心</div>
+      <div class="sm-item child">账户授权</div>
+    </nav>
+    <div class="sider-foot"><div class="sf-line"><span class="dot"></span>系统运行正常</div><div class="sf-sub">摘星AI · 企业专业版</div></div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">摘星AI梦工厂 <span>/</span> AI 视频创作 <span>/</span> <b>AI 视频场景</b></div>
+      <div class="top-right">
+        <div class="points"><svg class="ic sm"><use href="#i-bolt"/></svg><span class="num">128,600</span></div>
+        <button class="icon-btn" aria-label="通知"><svg class="ic lg"><use href="#i-bell"/></svg></button>
+        <button class="btn primary sm">登录</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="demo-note"><svg class="ic"><use href="#i-info"/></svg><span><b>UI 设计稿 · 演示数据</b>　页面内素材、场景与数量均为设计演示样例，非真实业务数据；可直接点击体验多选、计数与保存。</span></div>
+
+      <div class="page-head">
+        <div>
+          <div class="ph-title-line"><h1>AI 视频场景</h1><span class="tag">创作输入</span></div>
+          <p class="ph-desc">按三步选择图片、角色与提示词（均可多选），右侧实时统计当前场景的选择数量，保存后进入下方场景列表。</p>
+        </div>
+        <div class="ph-actions">
+          <button class="btn" data-act="reset-demo"><svg class="ic"><use href="#i-refresh"/></svg>恢复演示数据</button>
+          <button class="btn" data-act="go-list"><svg class="ic"><use href="#i-folder"/></svg>场景列表</button>
+        </div>
+      </div>
+
+      <section class="steps" id="steps" aria-label="配置步骤"></section>
+
+      <div class="workspace">
+        <section class="card picker" id="picker" aria-label="素材选择区"></section>
+        <aside class="card basket" id="basket" aria-label="当前场景"></aside>
+      </div>
+
+      <section class="card list" id="listCard" aria-label="场景列表"></section>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ctxmenu" id="ctxmenu"></div>
+
+<script>
+/* ============ 演示数据（全部离线，无外链） ============ */
+const IMAGES = [
+  {id:'im1',name:'精华液产品特写',cat:'产品图',emoji:'🧴',g:'linear-gradient(135deg,#c9b6ff,#8a6cff)',size:'1080×1920'},
+  {id:'im2',name:'简约梳妆台静物',cat:'场景图',emoji:'🪞',g:'linear-gradient(135deg,#ffe0d6,#ffb59c)',size:'1080×1920'},
+  {id:'im3',name:'户外街拍人像',cat:'场景图',emoji:'🌆',g:'linear-gradient(135deg,#ffd9a8,#f0a860)',size:'1920×1080'},
+  {id:'im4',name:'专业演播室蓝背景',cat:'场景图',emoji:'🎙️',g:'linear-gradient(135deg,#cfe0f5,#7ea6da)',size:'1920×1080'},
+  {id:'im5',name:'自然光窗边',cat:'场景图',emoji:'☀️',g:'linear-gradient(135deg,#dcf0e4,#9ed3b2)',size:'1080×1080'},
+  {id:'im6',name:'母婴用品组合',cat:'产品图',emoji:'🍼',g:'linear-gradient(135deg,#d8ecff,#a9c9ee)',size:'1080×1920'},
+  {id:'im7',name:'企业前台形象',cat:'场景图',emoji:'🏢',g:'linear-gradient(135deg,#dfe3ee,#aab4c8)',size:'1920×1080'},
+  {id:'im8',name:'暖色调家居',cat:'场景图',emoji:'🛋️',g:'linear-gradient(135deg,#f6dfc8,#e0b48c)',size:'1080×1920'},
+  {id:'im9',name:'彩妆盘平铺',cat:'产品图',emoji:'💅',g:'linear-gradient(135deg,#ffd6e6,#f29bbd)',size:'1080×1080'}
+]
+const ROLES = [
+  {id:'ro1',name:'智青',type:'青年女性',cat:'青年女性',emoji:'👩🏻‍💼',g:'linear-gradient(160deg,#e8eef5,#c7d4e2)'},
+  {id:'ro2',name:'明远',type:'青年男性',cat:'青年男性',emoji:'👨🏻',g:'linear-gradient(160deg,#f0e6d8,#d9c3a5)'},
+  {id:'ro3',name:'慧兰',type:'中年女性',cat:'中年女性',emoji:'👩🏻',g:'linear-gradient(160deg,#f7e0d8,#e8b7a6)'},
+  {id:'ro4',name:'建国',type:'中年男性',cat:'中年男性',emoji:'👨🏼‍💼',g:'linear-gradient(160deg,#e8e4da,#ccc5b4)'},
+  {id:'ro5',name:'雅雯',type:'青年女性',cat:'青年女性',emoji:'👩🏻‍🦰',g:'linear-gradient(160deg,#e9e6de,#cfc9ba)'},
+  {id:'ro6',name:'志强',type:'中年男性',cat:'中年男性',emoji:'👨🏻‍💼',g:'linear-gradient(160deg,#e2e7ef,#c0cbdb)'}
+]
+const PROMPTS = [
+  {id:'pr1',title:'产品卖点 30 秒口播',cat:'口播带货',uses:1280,text:'开场 3 秒抛出痛点，中段展示产品特写与核心卖点，结尾给出明确行动指令；节奏明快，色调温暖。'},
+  {id:'pr2',title:'新品发布开场白',cat:'品牌宣传',uses:864,text:'以悬念式提问切入，配合品牌 Logo 与新品全貌镜头，突出「首次」「升级」关键词，营造发布感。'},
+  {id:'pr3',title:'行业干货一分钟讲解',cat:'知识科普',uses:2310,text:'用一个常见误区开场，分三点讲清原理，结尾给出可复用的方法清单；画面配合信息图表与字幕。'},
+  {id:'pr4',title:'常见问题解答',cat:'知识科普',uses:976,text:'逐条回应用户最关心的 3 个问题，语气亲和，穿插使用场景实拍，结尾引导评论区继续提问。'},
+  {id:'pr5',title:'反转剧情开场',cat:'剧情短片',uses:512,text:'前 5 秒建立预期，第 6 秒反转，人物对白简短有力，适合带货与品牌短片的强钩子开场。'},
+  {id:'pr6',title:'美妆产品种草口播',cat:'口播带货',uses:438,text:'第一人称试用视角，强调质地与上脸效果，配合近距离特写与自然光，结尾给出购买理由。'}
+]
+const STEPS = [
+  {key:'image',no:'01',title:'选择图片',desc:'从素材库挑选画面参考图，可多选',unit:'张',icon:'image',cats:['全部','产品图','场景图'],data:IMAGES},
+  {key:'role',no:'02',title:'选择角色',desc:'挑选出镜人物，可多选组合',unit:'个',icon:'user',cats:['全部','青年女性','青年男性','中年女性','中年男性'],data:ROLES},
+  {key:'prompt',no:'03',title:'选择提示词',desc:'挑选驱动生成的文案，可多选',unit:'条',icon:'doc',cats:['全部','口播带货','知识科普','剧情短片','品牌宣传'],data:PROMPTS}
+]
+const INITIAL_SCENES = [
+  {id:'sc1',name:'12月美妆新品·主场景',image:['im1','im2','im3'],role:['ro1','ro2'],prompt:['pr1','pr2'],time:'2026-12-08 15:30',status:'已启用'},
+  {id:'sc2',name:'母婴用品种草·场景 B',image:['im6','im8'],role:['ro3'],prompt:['pr3','pr5'],time:'2026-12-08 11:05',status:'已启用'},
+  {id:'sc3',name:'企业品牌宣传·开场',image:['im7'],role:['ro4'],prompt:['pr6'],time:'2026-12-07 17:30',status:'草稿'}
+]
+const clone = o => JSON.parse(JSON.stringify(o))
+
+const state = {
+  step:0,
+  sel:{image:new Set(['im1','im2']),role:new Set(['ro1']),prompt:new Set(['pr1'])},
+  name:'12月美妆新品·主场景 01',
+  scenes:clone(INITIAL_SCENES),
+  search:'',cat:'全部',loading:false,alert:null,
+  tableSearch:'',tableStatus:'全部',checked:new Set(),
+  sortKey:'time',sortDir:-1,highlightId:null,ctxId:null
+}
+
+/* ============ 工具 ============ */
+const $ = s => document.querySelector(s)
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const ic = (n,cls='') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`
+const cnt = k => state.sel[k].size
+const total = () => STEPS.reduce((n,s)=>n+cnt(s.key),0)
+const itemOf = (key,id) => STEPS.find(s=>s.key===key).data.find(d=>d.id===id)
+const labelOf = (key,id) => { const d=itemOf(key,id); return d ? (d.name||d.title) : id }
+const now = () => { const d=new Date(),p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` }
+let toastTimer
+function toast(msg,type='success'){
+  const t=$('#toast'); t.className='toast show'+(type==='error'?' error':'');
+  t.innerHTML=`${ic(type==='error'?'warn':'check','lg')}<span>${esc(msg)}</span>`
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.className='toast'+(type==='error'?' error':''),3200)
+}
+function renderAll(){renderSteps();renderPicker();renderBasket();renderList()}
+
+/* ============ 步骤条 ============ */
+function renderSteps(){
+  const done = STEPS.filter(s=>cnt(s.key)>0).length
+  $('#steps').innerHTML = STEPS.map((s,i)=>{
+    const n=cnt(s.key), cls=i===state.step?'active':(n>0?'done':'')
+    const conn = i<STEPS.length-1 ? `<div class="connector ${n>0?'done':''}"></div>` : ''
+    return `<button class="step ${cls}" data-act="step" data-step="${i}" aria-current="${i===state.step?'step':'false'}">
+      <span class="bubble">${i===state.step?no('active'):(n>0?ic('check','sm'):s.no)}</span>
+      <span class="s-txt"><strong>${s.title}</strong><small>已选 <b class="num">${n}</b> ${s.unit}${n>0?' · 已完成':''}</small></span>
+    </button>${conn}`
+  }).join('') + `<div class="steps-tail">${ic('layers')} <span>3 步完成 · 已填 <b class="num" style="color:var(--c-primary)">${done}</b>/3 类</span></div>`
+}
+function no(){ const s=STEPS[state.step]; return s.no }
+
+/* ============ 选择区 ============ */
+function renderPicker(){
+  const s=STEPS[state.step], key=s.key, n=cnt(key)
+  const filtered = s.data.filter(d=>{
+    const hitCat = state.cat==='全部' || d.cat===state.cat
+    const q=state.search.trim().toLowerCase()
+    const hitSearch = !q || (d.name||d.title||'').toLowerCase().includes(q) || (d.text||'').toLowerCase().includes(q) || (d.type||'').toLowerCase().includes(q)
+    return hitCat && hitSearch
+  })
+  let body
+  if(state.loading){
+    body = `<div class="grid ${key==='image'?'images':key==='role'?'roles':'prompts'}">` + Array.from({length:6},()=>`<div class="skeleton"><div class="sk cover"></div><div class="sk line"></div><div class="sk line short"></div></div>`).join('') + `</div>`
+  } else if(!filtered.length){
+    body = `<div class="grid"><div class="empty">${ic('inbox')}<strong>没有找到匹配的${key==='image'?'图片':key==='role'?'角色':'提示词'}</strong><span>试试更换分类或清空搜索关键词</span><button class="btn sm" data-act="empty-search">清空筛选</button></div></div>`
+  } else {
+    body = `<div class="grid ${key==='image'?'images':key==='role'?'roles':'prompts'}">` + filtered.map(d=>{
+      const on=state.sel[key].has(d.id), name=d.name||d.title
+      if(key==='image') return `<button class="asset ${on?'selected':''}" data-act="toggle" data-id="${d.id}" aria-pressed="${on}">
+        <span class="check">${ic('check','sm')}</span>
+        <span class="cover" style="background:${d.g}"><span class="emoji">${d.emoji}</span><span class="size-tag">${d.size}</span></span>
+        <span class="a-body"><span class="a-name">${esc(name)}</span><span class="a-meta"><span class="tag gray">${d.cat}</span><span>${d.size}</span></span></span></button>`
+      if(key==='role') return `<button class="asset role ${on?'selected':''}" data-act="toggle" data-id="${d.id}" aria-pressed="${on}">
+        <span class="check">${ic('check','sm')}</span>
+        <span class="cover" style="background:${d.g}"><span class="avatar" style="background:${d.g}">${d.emoji}</span></span>
+        <span class="a-body"><span class="a-name">${esc(name)}</span><span class="a-meta" style="justify-content:center">${d.type}</span></span></button>`
+      return `<button class="asset prompt ${on?'selected':''}" data-act="toggle" data-id="${d.id}" aria-pressed="${on}">
+        <span class="check">${ic('check','sm')}</span>
+        <span class="p-top"><span class="p-title">${esc(name)}</span><span class="tag gray">${d.cat}</span></span>
+        <span class="p-text">${esc(d.text)}</span>
+        <span class="p-foot">${ic('bolt','sm')} 已被使用 <span class="num">${d.uses.toLocaleString()}</span> 次</span></button>`
+    }).join('') + `</div>`
+  }
+  $('#picker').innerHTML = `
+    <div class="sec-head">
+      <div class="sec-title"><span class="sec-no">${s.no}</span><div><h2>${s.title} <span class="tag">可多选</span></h2><p>${s.desc} · 当前步骤已选 <b class="num" style="color:var(--c-primary-deep)">${n}</b> ${s.unit}</p></div></div>
+      <span class="tag ${n?'green':'gray'}">${n?`已选 ${n} ${s.unit}`:'尚未选择'}</span>
+    </div>
+    <div class="toolbar">
+      <div class="search-wrap">${ic('search')}<input class="input" data-act="search" data-scope="picker" placeholder="搜索${key==='image'?'图片':key==='role'?'角色':'提示词'}…" value="${esc(state.search)}" aria-label="搜索素材"></div>
+      <div class="cats">${s.cats.map(c=>`<button class="chip ${state.cat===c?'on':''}" data-act="cat" data-cat="${c}">${c}</button>`).join('')}</div>
+      <div class="tool-right">
+        <button class="btn sm" data-act="select-all">全选本页</button>
+        <button class="btn sm" data-act="clear-step">清空本步</button>
+        <button class="btn sm" data-act="refresh" title="演示加载态">${ic('refresh','sm')}</button>
+      </div>
+    </div>
+    ${body}
+    <div class="picker-foot">
+      <span class="hint">${ic('info','sm')} 点击卡片切换选中 · <span class="kbd">Ctrl/⌘</span>+<span class="kbd">Enter</span> 保存 · <span class="kbd">Esc</span> 清空搜索</span>
+      <div style="display:flex;gap:8px">
+        <button class="btn" data-act="prev" ${state.step===0?'disabled':''}>${ic('left','sm')} 上一步</button>
+        <button class="btn primary" data-act="next">${state.step===2?'完成选择':'下一步'} ${ic('right','sm')}</button>
+      </div>
+    </div>`
+}
+
+/* ============ 当前场景（实时计数） ============ */
+function renderBasket(){
+  const rows = STEPS.map(s=>{
+    const n=cnt(s.key)
+    return `<div class="count-row">
+      <span class="cr-icon">${ic(s.icon)}</span>
+      <div class="cr-main"><div class="cr-line"><span>${s.title.replace('选择','')}</span><b class="${n?'':'zero'}">${n} <small style="font-size:11px;font-weight:500;color:var(--c-text-mute)">${s.unit}</small></b></div>
+      <div class="cr-bar"><i style="width:${Math.min(100,Math.max(n?12:0,n/3*100))}%"></i></div></div></div>`
+  }).join('')
+  const groups = STEPS.map(s=>{
+    const ids=[...state.sel[s.key]]
+    if(!ids.length) return ''
+    return `<div class="chip-group"><div class="cg-title">${ic(s.icon,'sm')} ${s.title.replace('选择','')} · ${ids.length} ${s.unit}</div>
+      ${ids.map(id=>`<span class="pill"><span>${esc(labelOf(s.key,id))}</span><button data-act="remove" data-key="${s.key}" data-id="${id}" aria-label="移除${esc(labelOf(s.key,id))}">${ic('close','sm')}</button></span>`).join('')}</div>`
+  }).join('')
+  const t=total(), missing=STEPS.filter(s=>cnt(s.key)===0)
+  $('#basket').innerHTML = `
+    <div class="bk-head"><h2>当前场景</h2><span class="tag ${t?'green':'gray'}">${t?'编辑中':'待选择'}</span></div>
+    <div class="field-group"><label class="field-label" for="sceneName">场景名称</label>
+      <input id="sceneName" class="name-input" data-act="scene-name" value="${esc(state.name)}" placeholder="例如：12月美妆新品·主场景"></div>
+    <div class="counts">${rows}</div>
+    <div class="total-box"><div class="tb-label">当前场景选择总数<small>图片 + 角色 + 提示词 实时汇总</small></div><div class="tb-num">${t}<em>项</em></div></div>
+    <div class="bk-sub"><span>已选明细</span><span style="color:var(--c-text-mute);font-weight:400">${missing.length?`还差 ${missing.length} 类`:'三类已齐'}</span></div>
+    <div class="chips">${groups||'<div class="bk-empty">尚未选择任何素材，从左侧卡片开始</div>'}</div>
+    <div class="bk-actions">
+      ${state.alert?`<div class="alert error">${ic('warn','sm')}<span>${esc(state.alert)}</span><button data-act="close-alert" aria-label="关闭">${ic('close','sm')}</button></div>`:''}
+      <button class="btn primary" data-act="save">${ic('check')} 保存到场景列表</button>
+      <button class="btn" data-act="clear-all" ${t?'':'disabled'}>清空当前选择</button>
+      <div class="bk-hint">每类至少选择 1 项即可保存 · 数据为演示样例</div>
+    </div>`
+}
+
+/* ============ 场景列表 ============ */
+function filteredScenes(){
+  const q=state.tableSearch.trim().toLowerCase()
+  let list=state.scenes.filter(s=>(!q||s.name.toLowerCase().includes(q))&&(state.tableStatus==='全部'||s.status===state.tableStatus))
+  const k=state.sortKey,dir=state.sortDir
+  list.sort((a,b)=>{
+    const va=k==='total'?(a.image.length+a.role.length+a.prompt.length):k==='name'?a.name:a.time
+    const vb=k==='total'?(b.image.length+b.role.length+b.prompt.length):k==='name'?b.name:b.time
+    return (va>vb?1:va<vb?-1:0)*dir
+  })
+  return list
+}
+function renderList(){
+  const list=filteredScenes(), allChecked=list.length>0&&list.every(s=>state.checked.has(s.id))
+  const th=(k,label,cls='')=>`<th class="sortable ${state.sortKey===k?'on':''} ${cls}" data-act="sort" data-sort="${k}">${label}${ic('sort','sm')}</th>`
+  const rows=list.map(s=>{
+    const t=s.image.length+s.role.length+s.prompt.length
+    return `<tr data-id="${s.id}" class="${state.highlightId===s.id?'flash':''}">
+      <td><input type="checkbox" data-act="row-check" data-id="${s.id}" ${state.checked.has(s.id)?'checked':''} aria-label="选择${esc(s.name)}"></td>
+      <td><span class="t-name">${ic('layers','sm')}${esc(s.name)}</span></td>
+      <td class="t-num">${s.image.length} 张</td><td class="t-num">${s.role.length} 个</td><td class="t-num">${s.prompt.length} 条</td>
+      <td class="t-total">${t} 项</td><td class="num">${s.time}</td>
+      <td><span class="tag ${s.status==='已启用'?'green':'amber'}">${s.status}</span></td>
+      <td><div class="row-actions">
+        <button class="mini" data-act="view" data-id="${s.id}" title="载入编辑">${ic('eye','sm')}</button>
+        <button class="mini" data-act="copy" data-id="${s.id}" title="复制场景">${ic('copy','sm')}</button>
+        <button class="mini danger" data-act="del" data-id="${s.id}" title="删除">${ic('trash','sm')}</button>
+      </div></td></tr>`
+  }).join('')
+  $('#listCard').innerHTML = `
+    <div class="list-head">
+      <div class="lh-left"><h2>场景列表</h2><span class="tag gray">共 ${state.scenes.length} 个</span></div>
+      <div class="list-tools">
+        <div class="search-wrap">${ic('search')}<input class="input" data-act="search" data-scope="table" placeholder="搜索场景名称…" value="${esc(state.tableSearch)}" aria-label="搜索场景"></div>
+        <select class="select" data-act="status-filter" aria-label="按状态筛选"><option ${state.tableStatus==='全部'?'selected':''}>全部</option><option ${state.tableStatus==='已启用'?'selected':''}>已启用</option><option ${state.tableStatus==='草稿'?'selected':''}>草稿</option></select>
+        <button class="btn sm danger" data-act="batch-del" ${state.checked.size?'':'disabled'}>${ic('trash','sm')} 批量删除 (${state.checked.size})</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th style="width:38px"><input type="checkbox" data-act="check-all" ${allChecked?'checked':''} aria-label="全选当前结果"></th>
+        <th>${th('name','场景名称')}</th><th>图片</th><th>角色</th><th>提示词</th>${th('total','合计')}${th('time','创建时间')}<th>状态</th><th style="width:110px">操作</th>
+      </tr></thead>
+      <tbody>${rows || `<tr><td colspan="9"><div class="table-empty">${ic('inbox')}<strong>暂无场景</strong><span>保存一个场景后，它会显示在这里</span></div></td></tr>`}</tbody>
+    </table></div>
+    <div class="list-foot">
+      <span>演示数据 · 共 ${list.length} 条结果${state.checked.size?` · 已勾选 <b class="num">${state.checked.size}</b> 项`:''} · 表头可排序，行上右键可操作</span>
+      <div class="pager"><button class="pg" disabled>${ic('left','sm')}</button><button class="pg on">1</button><button class="pg" disabled>${ic('right','sm')}</button></div>
+    </div>`
+}
+
+/* ============ 交互 ============ */
+function gotoStep(i){ state.step=Math.max(0,Math.min(2,i)); state.search='';state.cat='全部';renderSteps();renderPicker() }
+function saveScene(){
+  const name=state.name.trim(), missing=STEPS.filter(s=>cnt(s.key)===0)
+  if(!name||missing.length){
+    state.alert=!name?'请先填写场景名称':'还需选择：'+missing.map(s=>s.title.replace('选择','')).join('、')
+    renderBasket(); return
+  }
+  const n=total()
+  const sc={id:'sc'+Date.now(),name,image:[...state.sel.image],role:[...state.sel.role],prompt:[...state.sel.prompt],time:now(),status:'已启用'}
+  state.scenes.unshift(sc); state.highlightId=sc.id; state.alert=null
+  state.sel={image:new Set(),role:new Set(),prompt:new Set()}
+  state.name='新建场景 '+(state.scenes.length+1); state.step=0; state.search='';state.cat='全部'
+  toast(`已保存到场景列表（共 ${n} 项配置），编辑区已重置`)
+  renderAll()
+  setTimeout(()=>{state.highlightId=null;renderList()},2100)
+}
+function loadScene(id){
+  const s=state.scenes.find(x=>x.id===id); if(!s)return
+  state.sel={image:new Set(s.image),role:new Set(s.role),prompt:new Set(s.prompt)}
+  state.name=s.name; state.step=0; state.alert=null; state.search='';state.cat='全部'
+  renderAll(); toast(`已载入「${s.name}」的 ${s.image.length+s.role.length+s.prompt.length} 项配置，可继续编辑`)
+  window.scrollTo({top:0,behavior:'smooth'})
+}
+function copyScene(id){
+  const s=state.scenes.find(x=>x.id===id); if(!s)return
+  const c=clone(s); c.id='sc'+Date.now(); c.name=s.name+' 副本'; c.time=now(); c.status='草稿'
+  state.scenes.unshift(c); renderList(); toast('已复制为草稿：'+c.name)
+}
+function delScene(id,label='场景'){
+  const i=state.scenes.findIndex(x=>x.id===id); if(i<0)return
+  state.scenes.splice(i,1); state.checked.delete(id); renderList(); toast(`已删除${label}`)
+}
+function closeCtx(){ $('#ctxmenu').className='ctxmenu'; state.ctxId=null }
+
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]'); if(!el)return
+  const a=el.dataset.act, id=el.dataset.id, key=STEPS[state.step].key
+  switch(a){
+    case 'step': gotoStep(+el.dataset.step); break
+    case 'toggle': { const set=state.sel[key]; set.has(id)?set.delete(id):set.add(id); state.alert=null; renderSteps();renderPicker();renderBasket(); break }
+    case 'select-all': { const s=STEPS[state.step]; const q=state.search.trim().toLowerCase();
+        s.data.filter(d=>(state.cat==='全部'||d.cat===state.cat)&&(!q||(d.name||d.title||'').toLowerCase().includes(q)||(d.text||'').toLowerCase().includes(q))).forEach(d=>state.sel[key].add(d.id));
+        state.alert=null;renderSteps();renderPicker();renderBasket(); break }
+    case 'clear-step': state.sel[key].clear();renderSteps();renderPicker();renderBasket(); break
+    case 'cat': state.cat=el.dataset.cat;renderPicker(); break
+    case 'empty-search': state.search='';state.cat='全部';renderPicker(); break
+    case 'refresh': state.loading=true;renderPicker();setTimeout(()=>{state.loading=false;renderPicker();toast('素材已刷新（演示加载态）')},900); break
+    case 'prev': gotoStep(state.step-1); break
+    case 'next': if(state.step<2)gotoStep(state.step+1); else { document.getElementById('sceneName').focus(); window.scrollTo({top:0,behavior:'smooth'}); toast('三步已走完，右侧可查看当前场景的选择数量'); } break
+    case 'remove': state.sel[el.dataset.key].delete(id);state.alert=null;renderSteps();renderPicker();renderBasket(); break
+    case 'close-alert': state.alert=null;renderBasket(); break
+    case 'save': saveScene(); break
+    case 'clear-all': state.sel={image:new Set(),role:new Set(),prompt:new Set()};state.alert=null;renderSteps();renderPicker();renderBasket(); break
+    case 'go-list': document.getElementById('listCard').scrollIntoView({behavior:'smooth',block:'start'}); break
+    case 'reset-demo': state.scenes=clone(INITIAL_SCENES);state.checked.clear();state.tableSearch='';state.tableStatus='全部';
+        state.sel={image:new Set(['im1','im2']),role:new Set(['ro1']),prompt:new Set(['pr1'])};state.name='12月美妆新品·主场景 01';state.step=0;state.alert=null;state.search='';state.cat='全部';renderAll();toast('已恢复演示数据'); break
+    case 'sort': { const k=el.dataset.sort; state.sortDir=(state.sortKey===k)?-state.sortDir:-1; state.sortKey=k;renderList();break }
+    case 'row-check': state.checked.has(id)?state.checked.delete(id):state.checked.add(id);renderList();break
+    case 'check-all': { const l=filteredScenes(); const all=l.length&&l.every(s=>state.checked.has(s.id)); l.forEach(s=>all?state.checked.delete(s.id):state.checked.add(s.id));renderList();break }
+    case 'view': loadScene(id);break
+    case 'copy': copyScene(id);break
+    case 'del': delScene(id);break
+    case 'batch-del': { const n=state.checked.size; [...state.checked].forEach(x=>{const i=state.scenes.findIndex(s=>s.id===x);if(i>=0)state.scenes.splice(i,1)});state.checked.clear();renderList();toast(`已批量删除 ${n} 个场景`);break }
+  }
+})
+let composing=false
+document.addEventListener('compositionstart',()=>{composing=true})
+document.addEventListener('compositionend',e=>{composing=false;e.target.dispatchEvent(new Event('input',{bubbles:true}))})
+document.addEventListener('input',e=>{
+  if(composing) return
+  const a=e.target.dataset.act
+  if(a==='search'){ if(e.target.dataset.scope==='picker'){state.search=e.target.value;renderPicker();const el=document.querySelector('[data-act="search"][data-scope="picker"]');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}} else {state.tableSearch=e.target.value;renderList();const el=document.querySelector('[data-act="search"][data-scope="table"]');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}} }
+  if(a==='scene-name') state.name=e.target.value
+})
+document.addEventListener('change',e=>{ if(e.target.dataset.act==='status-filter'){state.tableStatus=e.target.value;renderList()} })
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();saveScene()}
+  if(e.key==='Escape'){ if(state.search){state.search='';renderPicker()} closeCtx() }
+})
+document.addEventListener('contextmenu',e=>{
+  const tr=e.target.closest('tbody tr[data-id]'); if(!tr){closeCtx();return}
+  e.preventDefault(); state.ctxId=tr.dataset.id
+  const m=$('#ctxmenu'); m.innerHTML=`
+    <button data-ctx="view">${ic('eye','sm')} 载入编辑</button>
+    <button data-ctx="copy">${ic('copy','sm')} 复制场景</button><hr>
+    <button data-ctx="del" class="danger">${ic('trash','sm')} 删除场景</button>`
+  m.className='ctxmenu show'; m.style.left=Math.min(e.clientX,window.innerWidth-170)+'px'; m.style.top=Math.min(e.clientY,window.innerHeight-140)+'px'
+})
+$('#ctxmenu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ctx]'); if(!b)return
+  const id=state.ctxId; closeCtx()
+  if(b.dataset.ctx==='view')loadScene(id); if(b.dataset.ctx==='copy')copyScene(id); if(b.dataset.ctx==='del')delScene(id)
+})
+document.addEventListener('click',e=>{ if(!e.target.closest('#ctxmenu'))closeCtx() })
+
+renderAll()
+</script>
+</body>
+</html>

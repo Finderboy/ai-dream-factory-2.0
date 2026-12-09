@@ -1,5 +1,5 @@
 <template>
-  <a-layout class="app-layout" :class="{ 'asset-layout': isAssetPage, 'mobile-menu-open': mobileMenuOpen }">
+  <a-layout class="app-layout" :class="{ 'asset-layout': isResponsiveWorkspace, 'mobile-menu-open': mobileMenuOpen }">
     <button v-if="mobileMenuOpen" type="button" class="mobile-backdrop" aria-label="关闭菜单" @click="mobileMenuOpen = false"></button>
     <a-layout-sider width="208" theme="light" class="app-sider">
       <div class="brand" @click="$router.push('/')">
@@ -48,7 +48,7 @@
       <a-layout-header class="app-header">
         <div class="header-left">
           <a-button
-            v-if="isAssetPage"
+            v-if="isResponsiveWorkspace"
             type="text"
             class="mobile-menu-button"
             aria-label="打开菜单"
@@ -125,7 +125,7 @@ const selectedKeys = computed(() => [currentPath.value])
 const pageTitle = computed(() => route.meta.title || '首页')
 const groupName = computed(() => route.meta.group || '')
 const groupOverview = computed(() => route.meta.groupOverview)
-const isAssetPage = computed(() => route.meta.groupKey === 'assets')
+const isResponsiveWorkspace = computed(() => route.meta.groupKey === 'assets' || ['home', 'prompt', 'scene'].includes(route.name))
 const mobileMenuOpen = ref(false)
 
 // 默认展开当前路由所属分组
@@ -143,7 +143,10 @@ watch(
 )
 const onOpenChange = (keys) => (openKeys.value = keys)
 
-const onMenuClick = ({ key }) => router.push(key)
+const onMenuClick = ({ key }) => {
+  mobileMenuOpen.value = false
+  return router.push(key)
+}
 const onGroupTitleClick = (group) => {
   if (group.overview && currentPath.value !== group.overview.route) router.push(group.overview.route)
 }
@@ -367,7 +370,6 @@ const openLogin = () => (loginOpen.value = true)
   .asset-layout .header-right { gap: 5px; }
   .asset-layout .header-points,
   .asset-layout .header-right :deep(.ant-badge),
-  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:first-child),
-  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:nth-child(2)) { display: none; }
+  .asset-layout .header-left :deep(.ant-breadcrumb > ol > li:not(:last-child)) { display: none; }
 }
 </style>

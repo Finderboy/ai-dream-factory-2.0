@@ -65,7 +65,7 @@
     </div>
 
     <!-- 播放 / 分片弹窗 -->
-    <a-modal v-model:open="playVisible" :title="playVideo?.title" width="720px" :footer="null">
+    <a-modal v-model:open="playVisible" :title="playVideo?.title" width="720px" :footer="null" @cancel="clearVideoFocus">
       <div class="player">
         <div class="player-screen" :style="{ background: playVideo?.cover }">
           <span>{{ playVideo?.emoji }}</span>
@@ -95,8 +95,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { PlusOutlined, DownOutlined, CheckOutlined, EllipsisOutlined } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -104,6 +104,7 @@ import VideoCover from '../components/VideoCover.vue'
 import { videos as seedVideos, videoCategories } from '../data/mock'
 
 const router = useRouter()
+const route = useRoute()
 const videos = ref([...seedVideos])
 const categories = ref([...videoCategories])
 const activeCat = ref('全部')
@@ -123,6 +124,16 @@ const playVisible = ref(false)
 const playVideo = ref(null)
 const currentChapter = ref(1)
 const openVideo = (v) => { playVideo.value = v; currentChapter.value = 1; playVisible.value = true }
+const clearVideoFocus = () => {
+  if (typeof route.query.focus === 'string') {
+    router.replace({ query: { ...route.query, focus: undefined } })
+  }
+}
+watch(() => route.query.focus, (focus) => {
+  const video = typeof focus === 'string' && videos.value.find(({ id }) => String(id) === focus)
+  if (video) openVideo(video)
+  else playVisible.value = false
+}, { immediate: true })
 const publish = (v) => { sessionStorage.setItem('dreamfactory_publish_video', v.title); router.push('/publish') }
 const removeVideo = (id) => { videos.value = videos.value.filter((v) => v.id !== id); message.success('已删除') }
 

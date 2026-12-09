@@ -1,0 +1,215 @@
+.prompt-page .page-header {
+  margin-bottom: 12px;
+}
+
+.prompt-page .ph-actions:empty {
+  display: none;
+}
+
+.prompt-tabs > .ant-tabs-nav {
+  margin-bottom: 19px;
+}
+
+.prompt-tabs > .ant-tabs-nav::before {
+  border-color: #e8e6f0;
+}
+
+.prompt-tabs > .ant-tabs-nav .ant-tabs-tab {
+  margin-inline-start: 24px;
+  padding: 13px 3px;
+  color: #5c5671;
+  font-weight: 560;
+}
+
+.prompt-tabs > .ant-tabs-nav .ant-tabs-tab:first-child {
+  margin-inline-start: 0;
+}
+
+.prompt-tabs > .ant-tabs-nav .ant-tabs-tab .anticon {
+  margin-inline-end: 6px;
+}
+
+.prompt-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--primary-deep);
+  font-weight: 650;
+}
+
+.prompt-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  background: var(--primary);
+}
+
+.prompt-quota {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 5px 0 12px;
+  border: 1px solid #ebe5f7;
+  border-radius: 9px;
+  background: #f7f2ff;
+  color: #5f537a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.prompt-quota strong {
+  color: #5d39c4;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-label { color: #71698a; }
+.prompt-quota .quota-refresh { width: 27px; height: 27px; color: #6947bc; }
+
+.prompt-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.prompt-panel {
+  min-width: 0;
+  border: 1px solid #e9e6f1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 8px #28214006;
+}
+
+.prompt-panel-header {
+  display: flex;
+  min-height: 57px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #eeedf4;
+}
+
+.prompt-panel-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #2c273d;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.prompt-panel-header h2 .anticon {
+  color: #7857de;
+}
+
+.prompt-panel-body { padding: 18px; }
+
+.prompt-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+  margin-bottom: 17px;
+}
+
+.prompt-field-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.prompt-label { color: #312b45; font-size: 13px; font-weight: 650; }
+.prompt-hint { margin: 0; color: #6f6980; font-size: 12px; line-height: 1.6; }
+
+.prompt-empty {
+  display: grid;
+  min-height: 385px;
+  align-content: center;
+  justify-items: center;
+  gap: 9px;
+  padding: 26px;
+  text-align: center;
+}
+
+.prompt-empty h3, .prompt-empty p {
+  margin: 0;
+}
+
+.prompt-empty h3 { color: #322a47; font-size: 15px; font-weight: 700; }
+.prompt-empty p { max-width: 240px; color: #736b85; font-size: 13px; line-height: 1.65; }
+
+.records-header { flex-wrap: wrap; }
+.record-toolbar, .record-actions { display: flex; gap: 8px; align-items: center; }
+.prompt-record-search { width: min(54vw, 220px); }
+
+.prompt-record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.prompt-record-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 18px;
+  border-bottom: 1px solid #eeedf4;
+}
+
+.prompt-record-list li:last-child { border-bottom: 0; }
+
+.record-summary { min-width: 0; display: flex; align-items: center; gap: 11px; }
+.record-icon {
+  display: grid;
+  flex: none;
+  width: 37px;
+  height: 37px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f0eaff;
+  color: #754fce;
+}
+
+.record-name { display: grid; gap: 3px; min-width: 0; }
+.record-name button {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #302a42;
+  text-align: start;
+  font: inherit;
+  font-weight: 660;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.record-name button:hover { color: var(--primary-deep); }
+.record-name span, .record-time { color: #716a82; font-size: 12px; }
+.record-time { font-variant-numeric: tabular-nums; }
+.record-actions { flex-wrap: wrap; gap: 3px; }
+.record-actions .ant-btn { padding-inline: 7px; font-size: 12px; }
+.record-actions .ant-btn-link { color: #6241af; }
+
+@media (min-width: 1041px) {
+  .prompt-workspace > .prompt-panel:nth-of-type(2) {
+    position: sticky;
+    top: 18px;
+  }
+}
+
+@media (max-width: 1040px) {
+  .prompt-workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .prompt-empty { min-height: 240px; }
+}
+
+@media (max-width: 760px) {
+  .prompt-tabs > .ant-tabs-nav { flex-wrap: wrap; row-gap: 8px; padding-bottom: 8px; }
+  .prompt-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap { flex: 1 0 100%; }
+  .prompt-tabs > .ant-tabs-nav .ant-tabs-tab { margin-inline-start: 12px; font-size: 13px; }
+  .prompt-tabs > .ant-tabs-nav .ant-tabs-tab .anticon { margin-inline-end: 4px; }
+  .prompt-panel-header, .prompt-panel-body { padding-inline: 14px; }
+  .prompt-record-list li { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .record-time { margin-inline-start: 48px; }
+  .record-actions { margin-inline-start: 41px; }
+}

@@ -566,6 +566,18 @@ async function deleteRole(role) {
   }
 }
 
+watch([() => route.query.action, () => route.query.tab], ([action, tab]) => {
+  if (action === 'customize') {
+    activeTab.value = 'mine'
+    selectedRoleId.value = null
+    openEditor()
+    router.replace({ query: { ...route.query, action: undefined } })
+  } else if (tabs.value.some(({ key }) => key === tab)) {
+    activeTab.value = tab
+    resetFilters()
+  }
+}, { immediate: true })
+
 onBeforeUnmount(releasePhotoPreview)
 </script>
 
