@@ -1,6 +1,6 @@
 <template>
   <main class="asset-page video-scene">
-    <PageHeader title="AI 视频场景" desc="组合图片、角色与提示词，保存为可重复使用的视频场景。">
+    <PageHeader title="AI 视频场景" desc="先确定知识库组，再选用该组的提示词，搭配图片和角色。">
       <template #actions>
         <a-button v-if="activeTab === 'list' || draft.id" @click="startNewScene">
           <template #icon><PlusOutlined aria-hidden="true" /></template>
@@ -12,6 +12,23 @@
     <a-tabs :active-key="activeTab" class="scene-tabs" :animated="false" @change="selectTab">
       <a-tab-pane key="custom">
         <template #tab><FormOutlined aria-hidden="true" />自定义场景</template>
+
+        <div class="asset-panel scene-knowledge" :class="{ 'scene-knowledge-invalid': invalidKnowledge }">
+          <span class="scene-knowledge-icon" aria-hidden="true"><BookOutlined /></span>
+          <div class="scene-knowledge-copy">
+            <label for="video-scene-knowledge">知识库组</label>
+            <p id="scene-knowledge-hint">{{ knowledgeHint }}</p>
+          </div>
+          <a-select
+            id="video-scene-knowledge"
+            aria-describedby="scene-knowledge-hint"
+            :value="knowledgeChoice"
+            :options="knowledgeChoices"
+            :status="invalidKnowledge ? 'error' : undefined"
+            placeholder="请选择知识库组"
+            @change="changeKnowledge"
+          />
+        </div>
 
         <ol class="asset-panel scene-steps" aria-label="场景配置步骤">
           <li v-for="(step, index) in steps" :key="step.kind">
@@ -36,18 +53,21 @@
 
         <div class="scene-editor-grid">
           <SceneAssetPicker
-            :key="currentStep.kind"
+            :key="currentStep.kind === 'prompts' ? 'prompts-' + (knowledgeChoice || '') : currentStep.kind"
             :kind="currentStep.kind"
             :items="availableAssets[currentStep.kind]"
             :selected-ids="availableSelections[currentStep.kind].map(({ id }) => id)"
+            :needs-knowledge="!knowledgeReady"
+            :knowledge-name="knowledgeName"
+            :batch-prompts="Boolean(draft.knowledgeId)"
             @toggle="toggleItem(currentStep.kind, $event)"
             @select-page="selectItems(currentStep.kind, $event)"
             @clear="clearStep(currentStep.kind)"
             @refresh="refreshStep(currentStep.kind)"
             @previous="openStep(activeStep - 1, true)"
             @next="nextStep"
-            @add-prompt="showPromptEditor()"
-            @edit-prompt="showPromptEditor"
+            @open-prompts="openPromptWorkspace()"
+            @choose-knowledge="focusKnowledge"
           />
 
           <aside class="asset-panel scene-summary" aria-labelledby="current-scene-heading">
@@ -92,21 +112,29 @@
                 <span id="video-scene-duration-hint" class="scene-config-hint">5–60 秒</span>
               </div>
               <div>
-                <label for="video-scene-knowledge">知识库组</label>
-                <a-select
-                  id="video-scene-knowledge"
-                  v-model:value="draft.knowledgeId"
-                  :options="knowledgeOptions"
-                  placeholder="选择知识库组"
-                  :dropdown-match-select-width="false"
-                  allow-clear
-                />
-              </div>
-              <div>
                 <label for="video-scene-status">保存状态</label>
                 <a-select id="video-scene-status" v-model:value="draft.status" :options="statusOptions" />
               </div>
             </div>
+
+            <a-alert
+              v-if="invalidSelections.length"
+              class="scene-reference-alert"
+              type="warning"
+              show-icon
+              message="有选用内容需要更新"
+            >
+              <template #description>
+                <ul class="scene-reference-issues">
+                  <li v-for="item in invalidSelections" :key="item.kind + item.id">
+                    <span>{{ item.label }}<template v-if="item.mismatched">与当前知识库组不匹配</template></span>
+                    <a-button v-if="item.template" type="link" size="small" @click="openPromptWorkspace(item.id)">套用模板</a-button>
+                    <a-button v-else-if="item.inline" type="link" size="small" @click="saveLegacyPrompt(item.inline)">保存到我的提示词</a-button>
+                    <a-button type="link" size="small" :aria-label="'移除' + item.label" @click="toggleItem(item.kind, item.id)">移除</a-button>
+                  </li>
+                </ul>
+              </template>
+            </a-alert>
 
             <div class="summary-metrics">
               <div v-for="step in steps" :key="step.kind" class="summary-metric">
@@ -166,30 +194,15 @@
         />
       </a-tab-pane>
     </a-tabs>
-
-    <a-modal
-      v-model:open="promptEditorOpen"
-      :title="promptForm.id ? '编辑提示词' : '粘贴提示词'"
-      ok-text="保存提示词"
-      cancel-text="取消"
-      :ok-button-props="{ disabled: !promptForm.body.trim() }"
-      @ok="saveInlinePrompt"
-    >
-      <div class="scene-prompt-form">
-        <label for="inline-scene-prompt-title">提示词名称</label>
-        <a-input id="inline-scene-prompt-title" v-model:value="promptForm.title" :maxlength="50" placeholder="例如：新品开场口播" />
-        <label for="inline-scene-prompt-body">提示词内容</label>
-        <a-textarea id="inline-scene-prompt-body" v-model:value="promptForm.body" :rows="7" :maxlength="55000" placeholder="输入或粘贴视频提示词" />
-      </div>
-    </a-modal>
   </main>
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import {
+  BookOutlined,
   CheckOutlined,
   CloseOutlined,
   FileTextOutlined,
@@ -212,9 +225,12 @@ import {
   readSavedAsset,
   useAssetFileUrls
 } from '../data/assetStore'
+import { inspectCreationScene } from '../data/creationWorkspace'
 import { scenePresets } from '../data/mock'
 import { builtInPromptTemplates, promptCategoryLabel } from '../data/promptCatalog'
-import { savedPromptRecords, savedPromptTemplates } from '../data/promptWorkspace'
+import {
+  isExamplePromptId, personalPromptRecords, promptMatchesKnowledge, savePromptEntry, savedPromptRecords, savedPromptTemplates
+} from '../data/promptWorkspace'
 import { savedVideoScenes, sceneTimestamp } from '../data/sceneWorkspace'
 
 const route = useRoute()
@@ -232,6 +248,7 @@ const sizeOptions = [
   { value: '1:1', label: '1:1 方形', resolution: '1080 × 1080' }
 ]
 const statusOptions = [{ value: 'active', label: '已启用' }, { value: 'draft', label: '草稿' }]
+const noKnowledgeChoice = '__no_knowledge__'
 
 function readSession(key) {
   try {
@@ -261,6 +278,7 @@ function copyDraft(record = {}) {
     size: record.size || '9:16',
     duration: record.duration ?? 30,
     knowledgeId: record.knowledgeId,
+    knowledgeMode: !record.knowledgeId && (record.knowledgeMode === 'none' || record.id) ? 'none' : undefined,
     keywords: [...(record.keywords || [])],
     status: record.status || 'active'
   }
@@ -292,8 +310,17 @@ const sizeHint = computed(() => sizeOptions.find(({ value }) => value === draft.
 const nameError = ref('')
 const dirty = computed(() => JSON.stringify(draft.value) !== baseline.value)
 const knowledgeOptions = computed(() => assetKnowledgeGroups.value.map(({ id, name }) => ({ value: id, label: name })))
-const promptEditorOpen = ref(false)
-const promptForm = reactive({ id: '', title: '', body: '' })
+const knowledgeChoices = computed(() => [...knowledgeOptions.value, { value: noKnowledgeChoice, label: '不使用知识库' }])
+const knowledgeChoice = computed(() => draft.value.knowledgeId || (draft.value.knowledgeMode === 'none' ? noKnowledgeChoice : undefined))
+const knowledgeName = computed(() => knowledgeOptions.value.find(({ value }) => value === draft.value.knowledgeId)?.label)
+const invalidKnowledge = computed(() => Boolean(draft.value.knowledgeId && !knowledgeName.value))
+const knowledgeReady = computed(() => Boolean(knowledgeChoice.value && !invalidKnowledge.value))
+const knowledgeHint = computed(() => {
+  if (invalidKnowledge.value) return '原知识库组已移除，请重新选择。'
+  if (knowledgeName.value) return '提示词列表仅显示关联此知识库组的个人提示词。'
+  if (knowledgeReady.value) return '提示词列表显示未关联知识库的个人提示词。'
+  return '选择知识库组后，可选用该组的个人提示词。'
+})
 
 watch([draft, activeStep], () => {
   rememberSession(draftKey, dirty.value ? { draft: draft.value, step: activeStep.value } : null)
@@ -304,13 +331,14 @@ const roleAssets = computed(() => [...publicAssetRoles, ...customAssetRoles.valu
 const fileImages = useAssetFileUrls(imageAssets)
 const fileRoles = useAssetFileUrls(roleAssets)
 
-const savedPromptIds = computed(() => new Set(savedPromptRecords.value.map(({ id }) => id)))
-const promptSourceAssets = computed(() => [
-  ...draft.value.customPrompts.map((entry) => ({ ...entry, editable: true })),
-  ...savedPromptRecords.value,
-  ...builtInPromptTemplates,
-  ...savedPromptTemplates.value
-])
+const promptSourceAssets = computed(() => personalPromptRecords.value.filter(({ body }) => body?.trim()))
+const promptsById = computed(() => new Map(promptSourceAssets.value.map((entry) => [entry.id, entry])))
+const matchedPrompts = computed(() => knowledgeReady.value
+  ? promptSourceAssets.value.filter((entry) => promptMatchesKnowledge(entry, draft.value.knowledgeId))
+  : [])
+const promptTemplates = computed(() => new Map(
+  [...builtInPromptTemplates, ...savedPromptTemplates.value].map((item) => [item.id, item])
+))
 
 const availableAssets = computed(() => ({
   images: [
@@ -338,13 +366,11 @@ const availableAssets = computed(() => ({
     background: item.bg,
     emoji: item.emoji
   })),
-  prompts: promptSourceAssets.value.map((item) => ({
+  prompts: matchedPrompts.value.map((item) => ({
     id: item.id,
     title: item.title,
     category: promptCategoryLabel(item.category),
-    description: item.description || item.body,
-    savedPrompt: savedPromptIds.value.has(item.id),
-    editable: item.editable
+    description: item.description || item.body
   }))
 }))
 
@@ -352,6 +378,26 @@ const availableSelections = computed(() => Object.fromEntries(steps.map(({ kind,
   const items = new Map(availableAssets.value[kind].map((item) => [item.id, item]))
   return [kind, draft.value[field].map((id) => items.get(id)).filter(Boolean)]
 })))
+const invalidSelections = computed(() => steps.flatMap(({ kind, field, label }) => {
+  const availableIds = new Set(availableSelections.value[kind].map(({ id }) => id))
+  return draft.value[field].filter((id) => !availableIds.has(id)).map((id) => {
+    const missing = { kind, id, label: '已移除的' + label }
+    if (kind !== 'prompts') return missing
+    if (promptsById.value.has(id)) {
+      const entry = promptsById.value.get(id)
+      if (!knowledgeReady.value) return null
+      const group = knowledgeOptions.value.find(({ value }) => value === entry.knowledgeId)?.label
+        || entry.knowledgeName || (entry.knowledgeId ? '已移除的知识库组' : '未关联知识库')
+      return { ...missing, mismatched: true, label: `${entry.title}（${group}）` }
+    }
+    const template = promptTemplates.value.get(id)
+    if (template) return { ...missing, template, label: template.title + '（提示词模板）' }
+    const inline = draft.value.customPrompts.find((item) => item.id === id && item.body?.trim())
+    if (inline) return { ...missing, inline, label: (inline.title || '场景提示词') + '（未保存到我的提示词）' }
+    if (isExamplePromptId(id)) return { ...missing, label: '原型示例提示词，请替换' }
+    return missing
+  }).filter(Boolean)
+}))
 const totalSelections = computed(() => steps.reduce((total, { kind }) => total + availableSelections.value[kind].length, 0))
 const hasAnySelection = computed(() => steps.some(({ field }) => draft.value[field].length))
 const completedSteps = computed(() => steps.filter(({ kind }) => availableSelections.value[kind].length).length)
@@ -369,15 +415,50 @@ function openStep(index, reveal = false) {
   }
 }
 
+function focusKnowledge() {
+  document.getElementById('video-scene-knowledge')?.focus()
+}
+
+function setKnowledge(knowledgeId) {
+  draft.value.knowledgeId = knowledgeId
+  draft.value.knowledgeMode = knowledgeId ? undefined : 'none'
+}
+
+function changeKnowledge(value) {
+  if (value === knowledgeChoice.value || !knowledgeChoices.value.some((item) => item.value === value)) return
+  const knowledgeId = value === noKnowledgeChoice ? undefined : value
+  const incompatibleIds = new Set(draft.value.promptIds.filter((id) => {
+    const entry = promptsById.value.get(id)
+    return entry && !promptMatchesKnowledge(entry, knowledgeId)
+  }))
+  if (!incompatibleIds.size) {
+    setKnowledge(knowledgeId)
+    return
+  }
+  Modal.confirm({
+    title: '切换知识库组？',
+    content: `切换后会从当前场景移除 ${incompatibleIds.size} 条不匹配的提示词，仍可在「我的提示词」中使用。`,
+    okText: '切换并移除',
+    cancelText: '取消',
+    autoFocusButton: 'cancel',
+    onOk() {
+      setKnowledge(knowledgeId)
+      draft.value.promptIds = draft.value.promptIds.filter((id) => !incompatibleIds.has(id))
+    }
+  })
+}
+
 function toggleItem(kind, id) {
   const field = fieldsByKind[kind]
   const selections = draft.value[field]
-  draft.value[field] = selections.includes(id) ? selections.filter((item) => item !== id) : [...selections, id]
+  if (selections.includes(id)) draft.value[field] = selections.filter((item) => item !== id)
+  else selectItems(kind, [id])
 }
 
 function selectItems(kind, ids) {
   const field = fieldsByKind[kind]
-  draft.value[field] = [...new Set([...draft.value[field], ...ids])]
+  const options = new Set(availableAssets.value[kind].map(({ id }) => id))
+  draft.value[field] = [...new Set([...draft.value[field], ...ids.filter((id) => options.has(id))])]
 }
 
 function clearStep(kind) {
@@ -404,10 +485,14 @@ function refreshStep(kind) {
     const latest = readSavedAsset(key, state.value)
     if (Array.isArray(latest)) state.value = latest
   }
-  message.success('素材列表已刷新')
+  message.success(kind === 'prompts' ? '我的提示词已刷新' : '素材列表已刷新')
 }
 
 function nextStep() {
+  if (currentStep.value.kind === 'prompts' && !knowledgeReady.value) {
+    focusKnowledge()
+    return
+  }
   if (!availableSelections.value[currentStep.value.kind].length) {
     message.warning('请至少选择一' + currentStep.value.unit + currentStep.value.label)
     return
@@ -416,34 +501,42 @@ function nextStep() {
   else saveScene()
 }
 
-function showPromptEditor(id) {
-  const item = draft.value.customPrompts.find((entry) => entry.id === id)
-  Object.assign(promptForm, { id: item?.id || '', title: item?.title || '', body: item?.body || '' })
-  promptEditorOpen.value = true
+function saveLegacyPrompt(inline) {
+  const { id, ...entry } = inline
+  const saved = savePromptEntry(savedPromptRecords, { ...entry, source: 'manual' }, 'prompt')
+  if (!saved) return
+  draft.value.promptIds = draft.value.promptIds.map((promptId) => promptId === id ? saved.id : promptId)
+  draft.value.customPrompts = draft.value.customPrompts.filter((item) => item.id !== id)
+  openStep(2)
+  message.success('已保存到我的提示词')
 }
 
-function addInlinePrompt(entry) {
-  const id = entry.id || createAssetId('scene-prompt')
-  const prompt = { ...entry, id, category: 'custom' }
-  const index = draft.value.customPrompts.findIndex((item) => item.id === id)
-  if (index === -1) draft.value.customPrompts.push(prompt)
-  else draft.value.customPrompts.splice(index, 1, prompt)
-  selectItems('prompts', [id])
-}
-
-function saveInlinePrompt() {
-  const body = promptForm.body.trim()
-  if (!body) return
-  addInlinePrompt({ id: promptForm.id, title: promptForm.title.trim() || body.split('\n')[0].slice(0, 30), body })
-  promptEditorOpen.value = false
-}
-
-function preferredPrompt() {
-  try {
-    return sessionStorage.getItem('dreamfactory_prompt')?.trim()
-  } catch {
-    return ''
+function useTransferredPrompt(promptId) {
+  const entry = promptsById.value.get(promptId)
+  if (!entry) {
+    message.warning('请从我的提示词选择已保存的内容')
+    openStep(2)
+    return
   }
+
+  if (!knowledgeChoice.value && (!entry.knowledgeId || knowledgeOptions.value.some(({ value }) => value === entry.knowledgeId))) {
+    setKnowledge(entry.knowledgeId)
+  }
+
+  if (!knowledgeReady.value || !promptMatchesKnowledge(entry, draft.value.knowledgeId)) {
+    message.warning('请在场景中选择与带入提示词匹配的知识库组')
+    openStep(2)
+    nextTick(focusKnowledge)
+    return
+  }
+
+  selectItems('prompts', [entry.id])
+  openStep(2)
+}
+
+function openPromptWorkspace(template) {
+  const knowledge = knowledgeReady.value ? draft.value.knowledgeId : undefined
+  router.push({ name: 'prompt', query: { template, scene: draft.value.id, from: 'scene', knowledge, generate: knowledge && !template ? 'batch' : undefined } })
 }
 
 function selectTab(tab) {
@@ -501,11 +594,29 @@ async function saveScene() {
     document.getElementById('video-scene-name')?.focus()
     return
   }
+  if (!knowledgeReady.value) {
+    message.warning('请选择知识库组，或选择不使用知识库')
+    focusKnowledge()
+    return
+  }
+
+  const invalid = invalidSelections.value[0]
+  if (invalid) {
+    openStep(steps.findIndex(({ kind }) => kind === invalid.kind), true)
+    if (invalid.mismatched) message.warning('请移除与当前知识库组不匹配的提示词')
+    else message.warning(invalid.kind === 'prompts' ? '请处理旧提示词后，从我的提示词选择' : '请移除失效内容并重新选择')
+    return
+  }
 
   const missing = steps.findIndex(({ kind }) => !availableSelections.value[kind].length)
   if (missing >= 0) {
     openStep(missing, true)
     message.warning('图片、角色和提示词各至少选择 1 项')
+    return
+  }
+  if (!sizeHint.value) {
+    message.warning('请选择支持的视频尺寸')
+    document.getElementById('video-scene-size')?.focus()
     return
   }
   if (!Number.isInteger(draft.value.duration) || draft.value.duration < 5 || draft.value.duration > 60) {
@@ -523,7 +634,6 @@ async function saveScene() {
     createdAt: existing?.createdAt || timestamp,
     updatedAt: timestamp
   }
-  for (const { kind, field } of steps) record[field] = availableSelections.value[kind].map(({ id }) => id)
   record.customPrompts = record.customPrompts.filter(({ id }) => record.promptIds.includes(id))
   savedVideoScenes.value = existing
     ? savedVideoScenes.value.map((item) => item.id === record.id ? record : item)
@@ -562,29 +672,16 @@ function removeScene(id) {
 }
 
 function useScene(id) {
-  const record = savedVideoScenes.value.find((item) => item.id === id)
-  if (!record) return
-  const promptIndex = new Map([
-    ...promptSourceAssets.value,
-    ...(record.customPrompts || [])
-  ].map((item) => [item.id, item]))
-  const prompts = record.promptIds.map((promptId) => promptIndex.get(promptId)).filter(Boolean)
-  if (!prompts.length || !record.imageIds.some((imageId) => availableAssets.value.images.some((item) => item.id === imageId))
-    || !record.roleIds.some((roleId) => availableAssets.value.roles.some((item) => item.id === roleId))) {
-    message.warning('选用的资产已发生变化，请编辑场景后再使用')
+  const { issues } = inspectCreationScene(id)
+  if (issues.length) {
+    message.warning(issues[0])
+    editScene(id)
     return
   }
-  rememberSession('dreamfactory_scene', {
-    ...record,
-    prompt: prompts.map(({ body }) => body).join('\n\n'),
-    roleId: record.roleIds[0],
-    sceneIds: record.imageIds.filter((item) => item.startsWith('preset-')).map((item) => Number(item.slice(7))),
-    materialIds: record.imageIds.filter((item) => !item.startsWith('preset-'))
-  })
   router.push({ name: 'batch', query: { scene: id } })
 }
 
-watch(() => route.query, ({ tab, edit, role, material, knowledge, source }) => {
+watch(() => route.query, ({ tab, edit, role, material, knowledge, source, prompt, step }) => {
   if (route.name !== 'scene') return
   if (tab === 'list') {
     activeTab.value = 'list'
@@ -609,16 +706,16 @@ watch(() => route.query, ({ tab, edit, role, material, knowledge, source }) => {
     selectItems('roles', [role])
     openStep(1)
   }
-  if (assetKnowledgeGroups.value.some(({ id }) => id === knowledge)) draft.value.knowledgeId = knowledge
-
-  const body = source === 'prompt' && preferredPrompt()
-  if (body) {
-    const existing = promptSourceAssets.value.find((entry) => entry.body?.trim() === body)
-    if (existing) selectItems('prompts', [existing.id])
-    else addInlinePrompt({ title: body.split('\n').find((line) => !line.startsWith('#') && line.trim())?.slice(0, 30) || '导入的提示词', body })
-    openStep(2)
-  }
+  if (source === 'prompt') useTransferredPrompt(prompt)
+  else if (knowledgeOptions.value.some(({ value }) => value === knowledge)) changeKnowledge(knowledge)
+  if (step === 'prompts') openStep(2)
 }, { immediate: true })
 </script>
 
 <style scoped src="../styles/scenes.css"></style>
+<style scoped>
+.scene-reference-alert { margin-top: 12px; overflow-wrap: anywhere; }
+.scene-reference-issues { list-style: none; margin: 0; padding: 0; }
+.scene-reference-issues li { margin-top: 3px; }
+.scene-reference-issues :deep(.ant-btn-link) { min-height: 24px; padding: 0 3px; }
+</style>

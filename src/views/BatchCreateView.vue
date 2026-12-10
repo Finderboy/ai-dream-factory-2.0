@@ -1,250 +1,354 @@
 <template>
   <div class="page">
     <PageHeader title="批量创作" tag="创作输入" tag-color="#ff7a9c"
-      desc="匹配或新建创作计划，按场景配置批量生成视频；系统按算力扣除并实时展示创作进度。" />
+      desc="按已启用的场景配置提交任务，在创作队列和创作记录中查看进度。" />
 
-    <!-- 计划概览 -->
     <div class="plan-strip">
       <div class="ps-left">
-        <span class="ps-label">当前计划</span>
-        <a-select v-model:value="currentPlanId" style="width: 260px">
-          <a-select-option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name }}</a-select-option>
-        </a-select>
-        <a-tag :color="currentPlan?.status === '已完成' ? 'success' : 'processing'" class="ps-status">{{ currentPlan?.status }}</a-tag>
+        <label for="batch-current-plan" class="ps-label">当前计划</label>
+        <a-select id="batch-current-plan" :value="currentPlanId" :options="planOptions"
+          placeholder="请选择创作计划" style="width: 260px" @change="selectPlan" />
+        <a-tag v-if="currentPlan" :color="planComplete ? 'success' : 'processing'" class="ps-status">
+          {{ planComplete ? '已完成' : '进行中' }}
+        </a-tag>
       </div>
       <div class="ps-right">
-        <span class="ps-progress-text">{{ currentPlan?.done }} / {{ currentPlan?.total }} 条</span>
-        <a-progress :percent="planPercent" :showInfo="false" strokeColor="#7c5cff" style="width: 180px" />
-        <a-button type="primary" @click="newPlanVisible = true"><PlusOutlined /> 新建计划</a-button>
+        <template v-if="currentPlan">
+          <span class="ps-progress-text">{{ completedCount }} / {{ currentPlan.total }} 条已完成</span>
+          <a-progress :percent="planPercent" :show-info="false" stroke-color="#7c5cff" style="width: 150px" />
+        </template>
+        <a-button type="primary" @click="openNewPlan()"><PlusOutlined /> 新建计划</a-button>
       </div>
     </div>
 
+    <a-alert v-if="unavailableRouteScene" type="warning" show-icon class="route-alert"
+      message="带入的场景已停用或删除，请选择创作计划并确认场景配置。" />
+
     <a-row :gutter="16">
-      <!-- 左侧：发起批量创作 -->
       <a-col :span="9">
-        <div class="create-card">
-          <div class="cc-head"><h3>发起批量创作</h3><span class="cc-sub">基于场景配置生成</span></div>
-
-          <div class="scene-summary">
-            <div v-if="activeScene" class="ss-row"><span>场景</span><span class="ss-val" :title="activeScene.name">{{ activeScene.name }}</span></div>
-            <div class="ss-row"><span>提示词</span><span class="ss-val" :title="sceneSummary.prompt">{{ sceneSummary.prompt }}</span></div>
-            <div class="ss-row"><span>角色</span><span class="ss-val" :title="sceneSummary.role">{{ sceneSummary.role }}</span></div>
-            <div class="ss-row"><span>尺寸</span><span class="ss-val">{{ sceneSummary.size }}</span></div>
-            <div class="ss-row"><span>时长</span><span class="ss-val">{{ sceneSummary.duration }} 秒</span></div>
-          </div>
-          <a-button type="link" size="small" class="ss-edit" @click="editScene">编辑场景配置 <ArrowRightOutlined /></a-button>
-
-          <div class="form-divider" />
-
-          <div class="field">
-            <label>创作数量</label>
-            <a-input-number v-model:value="batchCount" :min="1" :max="50" style="width: 100%" addon-after="条" />
-            <div class="field-hint">一次最多 50 条</div>
+        <section class="create-card">
+          <div class="section-heading">
+            <h3>发起批量创作</h3>
           </div>
 
-          <div class="field">
-            <label>单条消耗算力</label>
-            <div class="cost-line"><ThunderboltOutlined /> 380 点 / 条</div>
-          </div>
+          <template v-if="currentPlan">
+            <div class="field">
+              <label for="batch-scene">场景配置</label>
+              <a-select id="batch-scene" :value="sceneInput.scene?.status === 'active' ? currentPlan.sceneId : undefined"
+                :options="sceneOptions" placeholder="选择已启用的场景" style="width: 100%" @change="selectScene" />
+              <router-link class="scene-edit" :to="sceneEditor">
+                {{ sceneInput.scene ? '编辑场景配置' : '前往场景列表' }} <ArrowRightOutlined />
+              </router-link>
+            </div>
 
-          <div class="total-cost">
-            <span>本次预计消耗</span>
-            <strong>{{ (batchCount * 380).toLocaleString() }} 点</strong>
-          </div>
+            <a-alert v-if="sceneInput.issues.length" type="warning" show-icon class="input-alert" message="请检查场景配置">
+              <template #description>
+                <ul class="scene-issues">
+                  <li v-for="issue in sceneInput.issues" :key="issue">{{ issue }}</li>
+                </ul>
+              </template>
+            </a-alert>
 
-          <a-button type="primary" block size="large" :loading="starting" @click="startBatch">
-            <ThunderboltOutlined /> 开始批量创作
-          </a-button>
-          <div class="cc-tip"><InfoCircleOutlined /> 创作任务将进入下方队列，按算力顺序执行</div>
-        </div>
+            <template v-if="sceneInput.scene">
+              <dl class="scene-summary">
+                <div><dt>参考图</dt><dd>{{ imageNames || '未选择' }}</dd></div>
+                <div><dt>角色</dt><dd>{{ roleNames || '未选择' }}</dd></div>
+                <div><dt>知识库组</dt><dd>{{ knowledgeName }}</dd></div>
+                <div><dt>尺寸与时长</dt><dd>{{ sceneInput.scene.size }} · {{ sceneInput.scene.duration }} 秒</dd></div>
+              </dl>
+              <div v-if="selectedPrompt" class="field">
+                <label for="batch-prompt">生成提示词</label>
+                <a-select id="batch-prompt" :value="selectedPrompt.id" :options="promptOptions" style="width: 100%"
+                  @change="selectedPromptId = $event" />
+                <details class="prompt-preview">
+                  <summary>查看提示词正文</summary>
+                  <p>{{ selectedPrompt.body }}</p>
+                </details>
+              </div>
+
+            </template>
+
+            <div class="form-divider" />
+            <div class="field">
+              <label for="batch-count">创作数量</label>
+              <a-input-number id="batch-count" v-model:value="batchCount" :min="1" :max="50" :precision="0"
+                :disabled="!sceneInput.scene" style="width: 100%" addon-after="条" />
+              <div class="field-hint">同一份配置生成指定数量，一次最多 50 条。</div>
+            </div>
+
+            <div class="total-cost">
+              <div><span>预计算力（演示）</span><small>{{ demoCostPerVideo }} 点 / 条</small></div>
+              <strong>{{ (validBatchCount ? batchCount * demoCostPerVideo : 0).toLocaleString() }} 点</strong>
+            </div>
+
+            <a-button type="primary" block size="large" :disabled="!canSubmit" @click="submitConfirmOpen = true">
+              <ThunderboltOutlined /> 开始批量创作
+            </a-button>
+          </template>
+          <a-empty v-else :image="emptyImage" description="选择或新建计划后开始创作" />
+        </section>
       </a-col>
 
-      <!-- 右侧：任务队列 -->
       <a-col :span="15">
-        <div class="queue-card">
-          <div class="queue-head">
+        <section class="queue-card">
+          <div class="section-heading">
             <h3>创作队列</h3>
-            <div class="qh-right">
+            <div class="queue-actions">
               <a-tag color="processing">{{ runningCount }} 创作中</a-tag>
               <a-tag>{{ queuedCount }} 排队中</a-tag>
-              <a-button size="small" @click="refresh"><ReloadOutlined /> 刷新</a-button>
+              <a-button size="small" @click="refreshCreationTasks()"><ReloadOutlined /> 刷新</a-button>
             </div>
           </div>
-          <div class="queue-list">
-            <div v-for="t in tasks" :key="t.id" class="task-row">
-              <div class="tr-icon">🎬</div>
-              <div class="tr-main">
-                <div class="tr-title">{{ t.name }}</div>
-                <div class="tr-meta">{{ t.id }} · {{ t.role }} · {{ t.size }}<template v-if="t.duration"> · {{ t.duration }} 秒</template> · {{ t.time }}</div>
-                <a-progress v-if="t.status === 'running'" :percent="t.progress" :strokeWidth="6" strokeColor="#7c5cff" :showInfo="false" class="tr-progress" />
+          <div v-if="planTasks.length" class="queue-list">
+            <div v-for="task in planTasks" :key="task.id" class="task-row">
+              <div class="task-icon"><VideoCameraOutlined /></div>
+              <div class="task-main">
+                <router-link class="task-title" :to="{ name: 'records', query: { focus: task.id } }">{{ task.name }}</router-link>
+                <div class="task-meta">
+                  {{ task.role || '未指定角色' }} · {{ task.size }}<template v-if="task.duration"> · {{ task.duration }} 秒</template> · {{ task.time }}
+                </div>
+                <div class="task-id">{{ task.id }}</div>
+                <a-progress v-if="task.status === 'running'" :percent="task.progress" :stroke-width="6"
+                  stroke-color="#7c5cff" :show-info="false" class="task-progress" />
+                <p v-if="task.status === 'failed' && task.error" class="task-error">{{ task.error }}</p>
               </div>
-              <div class="tr-right">
-                <a-tag :color="taskStatusMap[t.status].color">{{ taskStatusMap[t.status].text }}</a-tag>
-                <span v-if="t.status === 'running'" class="tr-pct">{{ t.progress }}%</span>
-                <a-button v-if="t.status === 'done'" type="link" size="small" @click="$router.push('/videos')">查看成片</a-button>
+              <div class="task-status">
+                <a-tag :color="taskStatusMap[task.status].color">{{ taskStatusMap[task.status].text }}</a-tag>
+                <span v-if="task.status === 'running'" class="task-percent">{{ task.progress }}%</span>
+                <router-link v-if="task.status === 'done' && hasVideo(task.videoId)"
+                  :to="{ name: 'videos', query: { focus: String(task.videoId) } }">
+                  查看成片
+                </router-link>
+                <span v-else-if="task.status === 'done' && task.videoId" class="task-result-unavailable">成片已移除</span>
+                <a-button v-if="task.status === 'failed'" type="link" size="small" @click="retryTask(task.id)">重试</a-button>
               </div>
             </div>
           </div>
+          <a-empty v-else :image="emptyImage" description="当前计划暂无创作任务" />
           <div class="queue-foot">
-            <a @click="$router.push('/records')">查看全部创作记录 &gt;</a>
+            <router-link v-if="latestBatchId" :to="{ name: 'records', query: { batch: latestBatchId } }">查看本批创作记录</router-link>
+            <router-link :to="{ name: 'records' }">查看全部创作记录 <ArrowRightOutlined /></router-link>
           </div>
-        </div>
+        </section>
       </a-col>
     </a-row>
 
-    <!-- 新建计划弹窗 -->
-    <a-modal v-model:open="newPlanVisible" title="新建创作计划" ok-text="创建计划" cancel-text="取消" @ok="createPlan">
+    <a-modal v-model:open="newPlanVisible" title="新建创作计划" ok-text="创建计划" cancel-text="取消"
+      :ok-button-props="{ disabled: !newPlan.name.trim() || !newPlan.sceneId || !validPlanTotal }" @ok="savePlan">
       <a-form :label-col="{ span: 5 }" :wrapper-col="{ span: 19 }" class="plan-form">
-        <a-form-item label="计划名称"><a-input v-model:value="newPlan.name" placeholder="例如：双十二产品推广计划" /></a-form-item>
-        <a-form-item label="视频数量"><a-input-number v-model:value="newPlan.total" :min="1" :max="500" style="width: 100%" /></a-form-item>
-        <a-form-item label="场景配置"><a-select v-model:value="newPlan.scene" style="width: 100%">
-          <a-select-option value="美妆口播场景">美妆口播场景</a-select-option>
-          <a-select-option value="母婴种草场景">母婴种草场景</a-select-option>
-          <a-select-option value="品牌宣传场景">品牌宣传场景</a-select-option>
-        </a-select></a-form-item>
-        <a-form-item label="备注"><a-textarea v-model:value="newPlan.note" :rows="2" placeholder="可选" /></a-form-item>
+        <a-form-item label="计划名称" html-for="new-plan-name" required>
+          <a-input id="new-plan-name" v-model:value="newPlan.name" placeholder="例如：新品推广计划" />
+        </a-form-item>
+        <a-form-item label="目标数量" html-for="new-plan-total" required>
+          <a-input-number id="new-plan-total" v-model:value="newPlan.total" :min="1" :max="500" :precision="0" addon-after="条" />
+        </a-form-item>
+        <a-form-item label="场景配置" html-for="new-plan-scene" required>
+          <a-select id="new-plan-scene" v-model:value="newPlan.sceneId" :options="sceneOptions" placeholder="选择已启用的场景" />
+          <router-link v-if="!sceneOptions.length" class="scene-edit" :to="{ name: 'scene', query: { tab: 'list' } }">
+            前往场景列表 <ArrowRightOutlined />
+          </router-link>
+        </a-form-item>
+        <a-form-item label="备注" html-for="new-plan-note">
+          <a-textarea id="new-plan-note" v-model:value="newPlan.note" :rows="2" placeholder="可选" />
+        </a-form-item>
       </a-form>
+    </a-modal>
+
+    <a-modal v-model:open="submitConfirmOpen" title="确认批量创作" :ok-text="'提交 ' + batchCount + ' 条任务'"
+      cancel-text="返回核对" :ok-button-props="{ disabled: !canSubmit }" @ok="startBatch">
+      <p class="confirm-note">本批任务使用以下配置，提交后可在创作记录中查看当时的输入。</p>
+      <dl v-if="sceneInput.scene" class="scene-summary">
+        <div><dt>创作计划</dt><dd>{{ currentPlan?.name }}</dd></div>
+        <div><dt>场景</dt><dd>{{ sceneInput.scene.name }}</dd></div>
+        <div><dt>参考图</dt><dd>{{ imageNames }}</dd></div>
+        <div><dt>角色</dt><dd>{{ roleNames }}</dd></div>
+        <div><dt>生成提示词</dt><dd>{{ selectedPrompt?.title }}</dd></div>
+        <div><dt>知识库组</dt><dd>{{ knowledgeName }}</dd></div>
+        <div><dt>尺寸与时长</dt><dd>{{ sceneInput.scene.size }} · {{ sceneInput.scene.duration }} 秒</dd></div>
+      </dl>
+      <details v-if="selectedPrompt" class="prompt-preview">
+        <summary>查看本批提示词正文</summary>
+        <p>{{ selectedPrompt.body }}</p>
+      </details>
     </a-modal>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
-import {
-  PlusOutlined, ArrowRightOutlined, ThunderboltOutlined,
-  InfoCircleOutlined, ReloadOutlined
-} from '@ant-design/icons-vue'
+import { Empty, message } from 'ant-design-vue'
+import { ArrowRightOutlined, PlusOutlined, ReloadOutlined, ThunderboltOutlined, VideoCameraOutlined } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
-import { customAssetRoles, publicAssetRoles } from '../data/assetStore'
-import { createPlans, createTasks, taskStatusMap } from '../data/mock'
-import { builtInPromptTemplates } from '../data/promptCatalog'
-import { savedPromptRecords, savedPromptTemplates } from '../data/promptWorkspace'
+import {
+  bindCreationPlanScene, createCreationPlan, creationPlans, creationTasks, generatedVideos, inspectCreationScene,
+  refreshCreationTasks, retryCreationTask, submitCreationBatch
+} from '../data/creationWorkspace'
+import { taskStatusMap } from '../data/mock'
 import { savedVideoScenes } from '../data/sceneWorkspace'
 
+const demoCostPerVideo = 380
+const emptyImage = Empty.PRESENTED_IMAGE_SIMPLE
 const route = useRoute()
 const router = useRouter()
-const plans = ref([...createPlans])
-const currentPlanId = ref(1)
-const currentPlan = computed(() => plans.value.find((p) => p.id === currentPlanId.value))
-const planPercent = computed(() => Math.round(((currentPlan.value?.done || 0) / (currentPlan.value?.total || 1)) * 100))
-
-const defaultSceneSummary = {
-  prompt: '美妆新品 30 秒口播（来自场景配置）',
-  role: '智青',
-  size: '9:16',
-  duration: 30
-}
-const activeScene = computed(() => savedVideoScenes.value.find(({ id }) => id === route.query.scene))
-const sceneSummary = computed(() => {
-  const scene = activeScene.value
-  if (!scene) return defaultSceneSummary
-
-  const prompts = [...builtInPromptTemplates, ...savedPromptRecords.value, ...savedPromptTemplates.value, ...(scene.customPrompts || [])]
-  const roles = [...publicAssetRoles, ...customAssetRoles.value]
-  return {
-    prompt: scene.promptIds.map((id) => prompts.find((prompt) => prompt.id === id)?.title ?? '已移除的提示词').join('、') || '未选择',
-    role: scene.roleIds.map((id) => roles.find((role) => role.id === id)?.name ?? '已移除的角色').join('、') || '未选择',
-    size: scene.size,
-    duration: scene.duration
-  }
-})
-const editScene = () => router.push({
-  name: 'scene',
-  query: activeScene.value ? { edit: activeScene.value.id } : {}
-})
+const currentPlanId = ref()
 const batchCount = ref(6)
-const starting = ref(false)
-const tasks = ref([...createTasks])
-const runningCount = computed(() => tasks.value.filter((t) => t.status === 'running').length)
-const queuedCount = computed(() => tasks.value.filter((t) => t.status === 'queued').length)
-
-const startBatch = () => {
-  starting.value = true
-  const { role, size, duration } = sceneSummary.value
-  setTimeout(() => {
-    const now = new Date()
-    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-    const newTasks = Array.from({ length: batchCount.value }, (_, i) => ({
-      id: `TK${stamp}${String(i + 20).padStart(3, '0')}`,
-      name: `${currentPlan.value.name}-批量 ${i + 1}`,
-      role,
-      size,
-      duration,
-      progress: 0,
-      status: 'queued',
-      time: now.toLocaleString('zh-CN', { hour12: false })
-    }))
-    tasks.value = [...newTasks, ...tasks.value]
-    starting.value = false
-    message.success(`已提交 ${batchCount.value} 条创作任务，消耗算力 ${(batchCount.value * 380).toLocaleString()} 点`)
-    // 模拟进度推进
-    let n = 0
-    const timer = setInterval(() => {
-      n++
-      const running = tasks.value.filter((t) => t.status === 'queued' && t.progress === 0).slice(0, 2)
-      running.forEach((t) => { t.status = 'running'; t.progress = Math.min(100, n * 20) })
-      if (n >= 6) clearInterval(timer)
-    }, 1200)
-  }, 600)
-}
-const refresh = () => message.success('队列已刷新')
-
-// 新建计划
+const selectedPromptId = ref()
 const newPlanVisible = ref(false)
-const newPlan = reactive({ name: '', total: 20, scene: '美妆口播场景', note: '' })
-const createPlan = () => {
-  if (!newPlan.name) { message.warning('请输入计划名称'); return }
-  const id = Math.max(...plans.value.map((p) => p.id)) + 1
-  plans.value.push({ id, name: newPlan.name, total: newPlan.total, done: 0, status: '进行中' })
+const submitConfirmOpen = ref(false)
+const newPlan = reactive({ name: '', total: 20, sceneId: undefined, note: '' })
+
+const planOptions = computed(() => creationPlans.value.map(({ id, name }) => ({ value: id, label: name })))
+const currentPlan = computed(() => creationPlans.value.find(({ id }) => id === currentPlanId.value))
+const enabledScenes = computed(() => savedVideoScenes.value.filter(({ status }) => status === 'active'))
+const sceneOptions = computed(() => enabledScenes.value.map(({ id, name }) => ({ value: id, label: name })))
+const sceneInput = computed(() => inspectCreationScene(currentPlan.value?.sceneId))
+const unavailableRouteScene = computed(() => typeof route.query.scene === 'string'
+  && !enabledScenes.value.some(({ id }) => id === route.query.scene))
+const sceneEditor = computed(() => ({
+  name: 'scene',
+  query: sceneInput.value.scene ? { edit: sceneInput.value.scene.id } : { tab: 'list' }
+}))
+
+const imageNames = computed(() => sceneInput.value.images.map(({ name }) => name).join('、'))
+const roleNames = computed(() => sceneInput.value.roles.map(({ name }) => name).join('、'))
+const promptOptions = computed(() => sceneInput.value.prompts.map(({ id, title }) => ({ value: id, label: title })))
+const selectedPrompt = computed(() => sceneInput.value.prompts.find(({ id }) => id === selectedPromptId.value)
+  || sceneInput.value.prompts[0])
+const knowledgeName = computed(() => sceneInput.value.knowledge?.name ||
+  (sceneInput.value.scene?.knowledgeId ? '已移除的知识库组' : '不使用知识库'))
+
+const planTasks = computed(() => creationTasks.value.filter(({ planId }) => planId === currentPlanId.value))
+const generatedVideoIds = computed(() => new Set(generatedVideos.value.map(({ id }) => id)))
+const hasVideo = (id) => typeof id === 'number' || generatedVideoIds.value.has(id)
+const latestBatchId = computed(() => planTasks.value.find(({ batchId }) => batchId)?.batchId)
+const runningCount = computed(() => planTasks.value.filter(({ status }) => status === 'running').length)
+const queuedCount = computed(() => planTasks.value.filter(({ status }) => status === 'queued').length)
+const completedCount = computed(() => planTasks.value.filter(({ status }) => status === 'done').length)
+const planPercent = computed(() => Math.min(100, Math.floor(completedCount.value / (currentPlan.value?.total || 1) * 100)))
+const planComplete = computed(() => Boolean(currentPlan.value && completedCount.value >= currentPlan.value.total))
+
+const validPlanTotal = computed(() => Number.isInteger(newPlan.total) && newPlan.total >= 1 && newPlan.total <= 500)
+const validBatchCount = computed(() => Number.isInteger(batchCount.value) && batchCount.value >= 1 && batchCount.value <= 50)
+const canSubmit = computed(() => Boolean(currentPlan.value && selectedPrompt.value && validBatchCount.value
+  && !sceneInput.value.issues.length))
+
+function openNewPlan(sceneId = sceneInput.value.scene?.id) {
+  const scene = enabledScenes.value.find(({ id }) => id === sceneId)
+  Object.assign(newPlan, { name: '', total: 20, sceneId: scene?.id, note: '' })
+  newPlanVisible.value = true
+}
+
+function selectPlan(id) {
   currentPlanId.value = id
+  router.replace({ name: 'batch', query: { plan: String(id) } })
+}
+
+watch([() => route.query.scene, () => route.query.plan], ([sceneId, planId]) => {
+  if (route.name !== 'batch') return
+  if (typeof sceneId === 'string') {
+    const matching = creationPlans.value.find((plan) => plan.sceneId === sceneId)
+    currentPlanId.value = unavailableRouteScene.value ? undefined : matching?.id
+    if (!unavailableRouteScene.value && !matching) openNewPlan(sceneId)
+    return
+  }
+  const matching = creationPlans.value.find(({ id }) => String(id) === planId)
+  currentPlanId.value = matching?.id ?? creationPlans.value[0]?.id
+}, { immediate: true })
+
+watch([currentPlanId, () => currentPlan.value?.sceneId], () => {
+  selectedPromptId.value = undefined
+  submitConfirmOpen.value = false
+})
+
+function selectScene(sceneId) {
+  const planId = currentPlanId.value
+  if (!bindCreationPlanScene(planId, sceneId)) {
+    message.warning('所选场景无法使用，请选择已启用的场景')
+    return
+  }
+  if (route.query.scene) selectPlan(planId)
+}
+
+function savePlan() {
+  if (!validPlanTotal.value) return
+  const plan = createCreationPlan({ ...newPlan, name: newPlan.name.trim(), note: newPlan.note.trim() })
+  if (!plan) {
+    message.warning('请填写计划名称并选择已启用的场景')
+    return
+  }
   newPlanVisible.value = false
-  message.success('计划已创建')
+  selectPlan(plan.id)
+  message.success('创作计划已创建')
+}
+
+function startBatch() {
+  if (!canSubmit.value || !submitConfirmOpen.value) return
+  try {
+    const batch = submitCreationBatch({
+      planId: currentPlanId.value,
+      count: batchCount.value,
+      promptId: selectedPrompt.value.id
+    })
+    submitConfirmOpen.value = false
+    message.success(`已提交 ${batch.tasks.length} 条创作任务`)
+  } catch (error) {
+    message.warning(error.message)
+  }
+}
+
+function retryTask(id) {
+  if (retryCreationTask(id)) message.success('已按原配置重新排队')
+  else message.warning('此任务暂时无法重试')
 }
 </script>
 
 <style scoped>
 .page { max-width: 1440px; margin: 0 auto; }
-.plan-strip { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 16px; flex-wrap: wrap; }
+.plan-strip { display: flex; justify-content: space-between; gap: 16px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; background: #fff; margin-bottom: 16px; }
 .ps-left, .ps-right { display: flex; align-items: center; gap: 12px; }
-.ps-label { font-size: 12px; color: var(--text-sub); }
+.ps-label, .ps-progress-text { color: var(--text-sub); font-size: 12px; white-space: nowrap; }
 .ps-status { margin: 0; }
-.ps-progress-text { font-size: 12px; color: var(--text-sub); }
+.route-alert { margin-bottom: 16px; }
 
-.create-card, .queue-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; }
-.create-card { padding: 20px; }
-.cc-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
-.cc-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
-.cc-sub { font-size: 11px; color: var(--text-sub); }
-.scene-summary { background: #faf8ff; border: 1px solid #efe9ff; border-radius: 8px; padding: 12px 14px; }
-.ss-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 4px 0; }
-.ss-row > span:first-child { color: var(--text-sub); flex-shrink: 0; }
-.ss-val { text-align: right; color: #4a4f63; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ss-edit { padding-left: 0; margin-top: 4px; font-size: 12px; }
-.form-divider { height: 1px; background: var(--border); margin: 14px 0 18px; }
-.field { margin-bottom: 16px; }
-.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.field-hint { font-size: 11px; color: var(--text-sub); margin-top: 6px; }
-.cost-line { color: var(--primary-deep); font-size: 13px; font-weight: 600; }
-.total-cost { display: flex; align-items: center; justify-content: space-between; background: #fff8f0; border: 1px solid #ffe2bf; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 12px; }
-.total-cost strong { color: #ff8f5e; font-size: 18px; }
-.cc-tip { margin-top: 12px; font-size: 11px; color: var(--text-sub); text-align: center; }
+.create-card, .queue-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+.section-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.section-heading h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.field-hint { color: var(--text-sub); font-size: 12px; margin-top: 6px; }
+.scene-edit { display: inline-block; margin-top: 6px; font-size: 12px; }
+.input-alert { margin-bottom: 12px; }
+.scene-issues { margin: 6px 0 0; padding-left: 17px; }
+.scene-summary { display: grid; gap: 7px; margin: 0 0 14px; padding: 12px 14px; background: #faf8ff; border: 1px solid #efe9ff; border-radius: 8px; }
+.scene-summary div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 12px; font-size: 12px; }
+.scene-summary dt { color: var(--text-sub); }
+.scene-summary dd { margin: 0; color: var(--text-main); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.prompt-preview { font-size: 12px; margin-top: 6px; }
+.prompt-preview summary { color: var(--primary-deep); cursor: pointer; width: fit-content; }
+.prompt-preview p { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.form-divider { height: 1px; background: var(--border); margin: 14px 0; }
+.total-cost { display: flex; align-items: center; justify-content: space-between; background: #fff8f0; border: 1px solid #ffe2bf; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; }
+.total-cost small { display: block; color: var(--text-sub); }
+.total-cost strong { color: #a74e18; font-size: 16px; white-space: nowrap; }
 
-.queue-card { padding: 18px 20px; }
-.queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.queue-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
-.qh-right { display: flex; align-items: center; gap: 8px; }
-.queue-list { display: flex; flex-direction: column; gap: 8px; min-height: 300px; }
+.queue-actions { display: flex; align-items: center; gap: 6px; }
+.queue-actions :deep(.ant-tag), .task-status :deep(.ant-tag) { margin-inline-end: 0; }
+.queue-list { display: flex; flex-direction: column; gap: 8px; max-height: 590px; overflow-y: auto; }
 .task-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
-.tr-icon { width: 36px; height: 36px; border-radius: 8px; background: #f3efff; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-.tr-main { flex: 1; min-width: 0; }
-.tr-title { font-size: 13px; font-weight: 600; }
-.tr-meta { font-size: 10px; color: var(--text-sub); margin-top: 3px; }
-.tr-progress { margin-top: 6px; max-width: 260px; }
-.tr-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
-.tr-pct { font-size: 11px; color: var(--primary); }
-.queue-foot { text-align: center; margin-top: 14px; font-size: 12px; color: var(--text-sub); }
-.queue-foot a { cursor: pointer; }
-.plan-form { margin-top: 8px; }
+.task-icon { width: 36px; height: 36px; border-radius: 8px; background: #f3efff; color: var(--primary-deep); display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
+.task-main { flex: 1; min-width: 0; }
+.task-title { color: var(--text-main); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.task-title:hover { color: var(--primary-deep); }
+.task-meta { font-size: 11px; color: var(--text-sub); margin-top: 3px; }
+.task-id { font-size: 10px; color: var(--text-sub); margin-top: 3px; overflow-wrap: anywhere; }
+.task-progress { max-width: 260px; }
+.task-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; flex-shrink: 0; }
+.task-status :deep(.ant-btn) { height: auto; padding: 0; }
+.task-percent { font-size: 11px; color: var(--primary-deep); }
+.task-result-unavailable { font-size: 11px; color: var(--text-sub); }
+.task-error { color: #ad3240; font-size: 11px; margin: 4px 0 0; }
+.queue-foot { display: flex; justify-content: flex-end; gap: 16px; margin-top: 14px; font-size: 12px; }
+.plan-form { margin-top: 16px; }
+.confirm-note { color: var(--text-sub); margin: 0 0 12px; }
 </style>

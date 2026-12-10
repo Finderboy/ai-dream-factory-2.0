@@ -6,6 +6,19 @@
 .scene-tabs :deep(.ant-tabs-ink-bar) { background: var(--primary); }
 .scene-tab-count { margin-left: 5px; border-radius: 8px; background: #f0ecf8; padding: 1px 6px; color: #6a5989; font-size: 11px; }
 
+.scene-knowledge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(220px, 300px);
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+}
+.scene-knowledge-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #f2ebff; color: #7853d5; font-size: 16px; }
+.scene-knowledge-copy label { display: inline-block; color: #302844; font-size: 14px; font-weight: 650; }
+.scene-knowledge-copy p { margin: 2px 0 0; color: #6e6880; font-size: 12px; }
+.scene-knowledge-invalid .scene-knowledge-copy p { color: #ac3855; }
+
 .scene-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -80,7 +93,7 @@
 .scene-field-error { margin: 5px 0 0; font-size: 12px; }
 .scene-config-fields {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 9px;
   margin: 13px 0 16px;
 }

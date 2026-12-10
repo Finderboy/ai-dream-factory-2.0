@@ -11,6 +11,18 @@
   >
     <div class="manual-prompt-fields">
       <div class="manual-prompt-field">
+        <label for="manual-prompt-knowledge">知识库组 <small>选填</small></label>
+        <a-select
+          id="manual-prompt-knowledge"
+          v-model:value="knowledgeId"
+          :options="knowledgeOptions"
+          placeholder="未关联知识库"
+          show-search
+          option-filter-prop="label"
+          allow-clear
+        />
+      </div>
+      <div class="manual-prompt-field">
         <label for="manual-prompt-category">提示词类别 <small>选填</small></label>
         <a-select
           id="manual-prompt-category"
@@ -56,15 +68,26 @@ import { findPromptCategory, promptCategories } from '../data/promptCatalog'
 const props = defineProps({
   open: Boolean,
   templates: { type: Array, default: () => [] },
+  knowledgeOptions: { type: Array, default: () => [] },
   entry: { type: Object, default: null }
 })
 const emit = defineEmits(['update:open', 'save'])
 
 const maxLength = 55000
+const knowledgeId = ref()
 const category = ref()
 const templateId = ref()
 const body = ref('')
 const categoryOptions = promptCategories.map(({ id, label }) => ({ value: id, label }))
+const knowledgeOptions = computed(() => {
+  const original = props.entry?.knowledgeId
+  if (!original || props.knowledgeOptions.some(({ value }) => value === original)) return props.knowledgeOptions
+  return [...props.knowledgeOptions, {
+    value: original,
+    label: `${props.entry.knowledgeName || '知识库组'}（已移除）`,
+    disabled: true
+  }]
+})
 const templateOptions = computed(() => props.templates
   .filter((template) => !category.value || template.category === category.value)
   .map(({ id, title }) => ({ value: id, label: title }))
@@ -73,6 +96,7 @@ const canSave = computed(() => Boolean(body.value.trim()) && body.value.length <
 
 watch([() => props.open, () => props.entry], ([open, entry]) => {
   if (!open) return
+  knowledgeId.value = entry?.knowledgeId || undefined
   category.value = findPromptCategory(entry?.category)?.id
   templateId.value = templateOptions.value.some(({ value }) => value === entry?.templateId)
     ? entry.templateId
@@ -95,7 +119,10 @@ function changeTemplate(value) {
 
 function save() {
   if (!canSave.value) return
+  const knowledge = props.knowledgeOptions.find(({ value }) => value === knowledgeId.value)
   emit('save', {
+    knowledgeId: knowledgeId.value,
+    knowledgeName: knowledge?.label || (knowledgeId.value ? props.entry?.knowledgeName : undefined),
     category: category.value || '',
     templateId: templateId.value || '',
     body: body.value.trim()

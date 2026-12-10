@@ -1,6 +1,12 @@
 <template>
   <main class="asset-page prompt-page">
-    <PageHeader title="AI 视频提示词" desc="用 AI 生成或手动新增提示词，也可将已有提示词反推成模板。" />
+    <PageHeader title="AI 视频提示词" desc="单条或批量生成提示词，也可手动新增或反推模板。">
+      <template v-if="fromScene" #actions>
+        <a-button @click="returnToScene">
+          <ArrowLeftOutlined aria-hidden="true" /> 回到场景选用
+        </a-button>
+      </template>
+    </PageHeader>
 
     <a-tabs v-model:activeKey="activeTab" class="prompt-tabs" :animated="false">
       <template #rightExtra>
@@ -18,10 +24,12 @@
         <template #tab><BulbOutlined aria-hidden="true" />提示词生成</template>
         <PromptGeneratePanel
           :templates="availableTemplates"
+          :saved-prompts="personalPromptRecords"
           :remaining="remaining.generate"
           :seed="generationSeed"
-          @complete="registerPromptCompletion('generate')"
+          @complete="registerPromptCompletion('generate', $event)"
           @save="saveGeneratedPrompt"
+          @save-batch="saveGeneratedBatch"
           @use="usePromptInScene"
           @reverse="openReverse"
           @manual="openManualPrompt()"
@@ -44,6 +52,14 @@
           <header class="prompt-panel-header records-header">
             <h2 id="saved-prompt-heading">已保存的提示词</h2>
             <div class="record-toolbar">
+              <a-select
+                v-model:value="knowledgeFilter"
+                class="prompt-record-knowledge"
+                :options="knowledgeFilterOptions"
+                placeholder="全部知识库组"
+                aria-label="按知识库组筛选提示词"
+                allow-clear
+              />
               <a-input
                 v-model:value="search"
                 class="prompt-record-search"
@@ -87,7 +103,9 @@
               </div>
             </li>
           </ul>
-          <a-empty v-else class="asset-empty" :description="search.trim() ? '未找到匹配的提示词' : '暂无已保存的提示词'" />
+          <a-empty v-else class="asset-empty" :description="emptyPromptDescription">
+            <a-button v-if="!search.trim()" @click="openGenerationFromList">去生成提示词</a-button>
+          </a-empty>
         </section>
       </a-tab-pane>
     </a-tabs>
@@ -95,6 +113,7 @@
     <PromptManualDialog
       v-model:open="manualOpen"
       :templates="availableTemplates"
+      :knowledge-options="knowledgeOptions"
       :entry="manualEntry"
       @save="saveManualPrompt"
     />
@@ -106,6 +125,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
+  ArrowLeftOutlined,
   BulbOutlined,
   DeleteOutlined,
   FileTextOutlined,
@@ -123,26 +143,36 @@ import { assetKnowledgeGroups } from '../data/assetStore'
 import { builtInPromptTemplates, findPromptCategory, promptCategoryLabel } from '../data/promptCatalog'
 import {
   dailyPromptLimit,
+  personalPromptRecords,
+  promptMatchesKnowledge,
   promptUsage,
   refreshPromptUsage,
   registerPromptCompletion,
   savedPromptRecords,
   savedPromptTemplates,
-  savePromptEntry
+  savePromptEntry,
+  savePromptEntries
 } from '../data/promptWorkspace'
 import '../styles/prompts.css'
 
 const router = useRouter()
 const route = useRoute()
 const activeTab = ref('generate')
-watch(() => route.query.mode, (mode) => {
-  activeTab.value = mode === 'reverse' ? 'reverse' : 'generate'
-}, { immediate: true })
 const generationSeed = ref(null)
 const reverseSeed = ref(null)
 const search = ref('')
+const knowledgeFilter = ref()
+const unlinkedFilter = '__unlinked__'
 const manualOpen = ref(false)
 const manualEntry = ref(null)
+const originScene = computed(() => typeof route.query.scene === 'string' ? route.query.scene : undefined)
+const fromScene = computed(() => Boolean(originScene.value) || route.query.from === 'scene')
+const knowledgeById = computed(() => new Map(assetKnowledgeGroups.value.map((group) => [group.id, group])))
+const knowledgeOptions = computed(() => assetKnowledgeGroups.value.map(({ id, name }) => ({ value: id, label: name })))
+const knowledgeFilterOptions = computed(() => [
+  ...knowledgeOptions.value,
+  { value: unlinkedFilter, label: '未关联知识库' }
+])
 const customTemplates = computed(() => savedPromptTemplates.value.map((template) => ({
   ...template,
   category: findPromptCategory(template.category)?.id ?? 'custom'
@@ -154,11 +184,51 @@ const remaining = computed(() => ({
 }))
 const filteredPrompts = computed(() => {
   const query = search.value.trim().toLowerCase()
-  return savedPromptRecords.value.filter(({ title }) => title.toLowerCase().includes(query))
+  const filter = knowledgeFilter.value
+  return personalPromptRecords.value.filter((item) => {
+    const matchesKnowledge = !filter || promptMatchesKnowledge(item, filter === unlinkedFilter ? undefined : filter)
+    return matchesKnowledge && item.title.toLowerCase().includes(query)
+  })
 })
+const emptyPromptDescription = computed(() => {
+  if (search.value.trim()) return '未找到匹配的提示词'
+  return knowledgeFilter.value ? '当前筛选下暂无提示词' : '暂无已保存的提示词'
+})
+
+watch([
+  () => route.query.mode, () => route.query.template, () => route.query.knowledge,
+  () => route.query.generate, originScene
+], ([mode, templateId, knowledgeId, generate]) => {
+  if (route.name !== 'prompt') return
+  if (mode === 'mine') {
+    knowledgeFilter.value = knowledgeById.value.has(knowledgeId) ? knowledgeId : undefined
+    activeTab.value = 'mine'
+    return
+  }
+  if (mode === 'reverse') {
+    activeTab.value = 'reverse'
+    return
+  }
+  const knownTemplate = availableTemplates.value.some(({ id }) => id === templateId)
+  const knownKnowledge = knowledgeById.value.has(knowledgeId)
+  if (generate === 'batch' || knownTemplate || knownKnowledge) {
+    openGeneration({
+      templateId: knownTemplate ? templateId : undefined,
+      knowledgeId: knownKnowledge ? knowledgeId : undefined,
+      mode: generate === 'batch' ? 'batch' : 'single'
+    })
+  } else {
+    activeTab.value = 'generate'
+  }
+}, { immediate: true })
+
 function promptRecordLabel(item) {
-  const category = promptCategoryLabel(item.category)
-  return item.source === 'manual' ? `${category} · 手动新增` : category
+  const source = item.source === 'manual' ? '手动新增' : 'AI 生成'
+  const knowledgeGroup = knowledgeById.value.get(item.knowledgeId)
+  const knowledge = item.knowledgeId
+    ? knowledgeGroup?.name || `${item.knowledgeName || '知识库组'}（已移除）`
+    : '未关联知识库'
+  return `${promptCategoryLabel(item.category)} · ${source} · ${knowledge}`
 }
 
 function openGeneration(entry) {
@@ -166,8 +236,15 @@ function openGeneration(entry) {
   activeTab.value = 'generate'
 }
 
+function openGenerationFromList() {
+  const knowledge = knowledgeById.value.get(knowledgeFilter.value)
+  if (knowledge) openGeneration({ knowledgeId: knowledge.id, mode: 'batch' })
+  else activeTab.value = 'generate'
+}
+
 function openManualPrompt(entry = null) {
-  manualEntry.value = entry
+  const knowledge = knowledgeById.value.get(knowledgeFilter.value || route.query.knowledge)
+  manualEntry.value = entry || (knowledge ? { knowledgeId: knowledge.id, knowledgeName: knowledge.name } : null)
   manualOpen.value = true
 }
 
@@ -181,8 +258,20 @@ function openReverse(entry) {
   activeTab.value = 'reverse'
 }
 
+function generatedRecord(entry) {
+  const knowledgeName = entry.knowledgeName || knowledgeById.value.get(entry.knowledgeId)?.name
+  return { ...entry, knowledgeName, source: 'generated' }
+}
+
 function saveGeneratedPrompt(entry) {
-  if (savePromptEntry(savedPromptRecords, entry, 'prompt')) message.success('已保存到我的提示词')
+  const saved = savePromptEntry(savedPromptRecords, generatedRecord(entry), 'prompt')
+  if (saved) message.success('已保存到我的提示词')
+  return saved
+}
+
+function saveGeneratedBatch(entries) {
+  const saved = savePromptEntries(savedPromptRecords, entries.map(generatedRecord), 'prompt')
+  if (saved.length) message.success(`已保存 ${saved.length} 条到我的提示词`)
 }
 
 function saveManualPrompt(entry) {
@@ -192,6 +281,7 @@ function saveManualPrompt(entry) {
   if (!savePromptEntry(savedPromptRecords, { ...manualEntry.value, ...entry, title, source: 'manual' }, 'prompt')) return
   manualOpen.value = false
   search.value = ''
+  if (knowledgeFilter.value) knowledgeFilter.value = entry.knowledgeId || unlinkedFilter
   activeTab.value = 'mine'
   message.success('已保存到我的提示词')
 }
@@ -206,10 +296,17 @@ function useTemplateForGeneration(entry) {
 }
 
 function usePromptInScene(entry) {
-  if (!entry?.body?.trim()) return
-  sessionStorage.setItem('dreamfactory_prompt', entry.body.trim())
-  const knowledgeId = assetKnowledgeGroups.value.find(({ id }) => id === entry.knowledgeId)?.id
-  router.push({ name: 'scene', query: { source: 'prompt', knowledge: knowledgeId } })
+  const body = entry?.body?.trim()
+  if (!body) return
+
+  const saved = personalPromptRecords.value.find((item) => item.id === entry.id && item.body?.trim() === body)
+    || saveGeneratedPrompt(entry)
+  if (!saved) return
+  router.push({ name: 'scene', query: { source: 'prompt', prompt: saved.id, edit: originScene.value } })
+}
+
+function returnToScene() {
+  router.push({ name: 'scene', query: { edit: originScene.value, step: 'prompts' } })
 }
 
 function removePrompt(id) {
@@ -237,3 +334,7 @@ onUnmounted(() => {
   window.removeEventListener('storage', syncQuota)
 })
 </script>
+
+<style scoped>
+.record-toolbar .prompt-record-knowledge { width: 176px; }
+</style>

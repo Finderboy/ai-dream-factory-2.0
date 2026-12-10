@@ -6,7 +6,7 @@
           <span class="panel-icon"><ThunderboltOutlined aria-hidden="true" /></span>
           <div>
             <h2 id="generate-input-title">AI 生成</h2>
-            <p>描述视频需求，再选择适合的模板。</p>
+            <p>{{ batchMode ? '同一组企业资料和创作需求，可按多个模板生成提示词。' : '描述视频需求，再选择适合的模板。' }}</p>
           </div>
         </div>
         <a-button size="small" @click="emit('manual')">
@@ -15,10 +15,15 @@
       </header>
 
       <div class="prompt-panel-body generate-form">
+        <a-radio-group :value="generationMode" :disabled="running" aria-label="生成方式" button-style="solid" @change="switchGenerationMode($event.target.value)">
+          <a-radio-button value="single">单条生成</a-radio-button>
+          <a-radio-button value="batch">批量生成</a-radio-button>
+        </a-radio-group>
+
         <div class="form-field">
           <div class="field-heading">
-            <label for="prompt-knowledge">企业知识库 <span>选填</span></label>
-            <a-button type="link" size="small" class="refresh-knowledge" @click="refreshKnowledge">
+            <label for="prompt-knowledge">企业知识库 <span>{{ batchMode ? '必选' : '选填' }}</span></label>
+            <a-button type="link" size="small" class="refresh-knowledge" :disabled="running" @click="refreshKnowledge">
               <ReloadOutlined aria-hidden="true" /> 刷新列表
             </a-button>
           </div>
@@ -27,10 +32,15 @@
             v-model:value="knowledgeId"
             :options="knowledgeOptions"
             :disabled="running"
+            :status="knowledgeError ? 'error' : undefined"
+            :aria-describedby="knowledgeError ? 'prompt-knowledge-error' : undefined"
+            placeholder="请选择知识库组"
             show-search
             option-filter-prop="label"
+            @update:value="knowledgeError = ''"
           />
-          <p class="field-help">引用企业简介和产品卖点作为创作参考。</p>
+          <p v-if="knowledgeError" id="prompt-knowledge-error" class="field-error" role="alert">{{ knowledgeError }}</p>
+          <p v-else class="field-help">{{ batchMode ? '本批提示词都归属于所选知识库组。' : '引用企业简介和产品卖点作为创作参考。' }}</p>
         </div>
 
         <div class="form-field">
@@ -61,12 +71,13 @@
         <div class="form-field template-field">
           <div class="field-heading">
             <h3>视频提示词模板</h3>
-            <a-button size="small" class="match-button" :disabled="running" @click="autoMatch">
+            <a-button v-if="!batchMode" size="small" class="match-button" :disabled="running" @click="autoMatch">
               <ThunderboltOutlined aria-hidden="true" /> AI 自动匹配
             </a-button>
+            <span v-else class="batch-template-count" aria-live="polite">已选 {{ batchTemplates.length }} 个模板</span>
           </div>
           <ul class="template-groups">
-            <li v-for="group in groups" :key="group.id" class="template-group" :class="{ 'group-selected': selectedGroup?.id === group.id }">
+            <li v-for="group in groups" :key="group.id" class="template-group" :class="{ 'group-selected': selectedTemplateCategories.has(group.id) }">
               <button
                 class="group-toggle"
                 type="button"
@@ -86,16 +97,16 @@
                   :key="item.id"
                   type="button"
                   class="template-option"
-                  :class="{ 'template-selected': selectedTemplateId === item.id }"
-                  :aria-pressed="selectedTemplateId === item.id"
-                  :disabled="running"
-                  @click="selectedTemplateId = item.id"
+                  :class="{ 'template-selected': activeTemplateIds.has(item.id) }"
+                  :aria-pressed="activeTemplateIds.has(item.id)"
+                  :disabled="running || (batchMode && !activeTemplateIds.has(item.id) && batchTemplates.length >= remaining)"
+                  @click="chooseTemplate(item)"
                 >
                   <span class="template-option-main">
                     <strong>{{ item.title }}</strong>
                     <small>{{ item.description }}</small>
                   </span>
-                  <CheckCircleFilled v-if="selectedTemplateId === item.id" class="template-check" aria-hidden="true" />
+                  <CheckCircleFilled v-if="activeTemplateIds.has(item.id)" class="template-check" aria-hidden="true" />
                 </button>
                 <div v-if="!group.templates.length" class="template-empty">
                   反推得到的模板会保存到这里。
@@ -104,7 +115,20 @@
               </div>
             </li>
           </ul>
-          <p v-if="selectedTemplate" class="selected-template" aria-live="polite">
+          <template v-if="batchMode">
+            <ul v-if="batchTemplates.length" class="batch-template-chips" aria-label="已选模板">
+              <li v-for="template in batchTemplates" :key="template.id">
+                {{ template.title }}
+                <button type="button" :aria-label="'移除模板 ' + template.title" :disabled="running" @click="chooseTemplate(template)">
+                  <CloseOutlined aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+            <p v-if="batchTemplates.length > remaining" class="field-error" role="alert">剩余 {{ remaining }} 次生成额度，请移除部分模板。</p>
+            <p v-else-if="!remaining" class="field-help">今日生成额度已用完。</p>
+            <p v-else class="field-help">每个模板生成 1 条提示词，消耗 1 次额度。</p>
+          </template>
+          <p v-else-if="selectedTemplate" class="selected-template" aria-live="polite">
             已选 <strong>{{ selectedTemplate.title }}</strong>
           </p>
         </div>
@@ -121,7 +145,10 @@
 
         <div class="generate-actions">
           <span class="sample-caption">原型演示 · 示例生成</span>
-          <div>
+          <a-button v-if="batchMode" type="primary" :loading="running" :disabled="!canGenerateBatch" @click="startBatchGeneration">
+            <ThunderboltOutlined aria-hidden="true" /> {{ batchTemplates.length ? `生成 ${batchTemplates.length} 条提示词` : '请选择模板' }}
+          </a-button>
+          <div v-else>
             <a-button :disabled="running || !remaining" @click="openGuide"><MessageOutlined aria-hidden="true" /> 先聊聊需求</a-button>
             <a-button type="primary" :loading="running" :disabled="!remaining" @click="startGeneration()">
               <ThunderboltOutlined aria-hidden="true" /> 一键生成
@@ -137,15 +164,56 @@
           <span class="panel-icon"><FileTextOutlined /></span>
           <div>
             <h2 id="generate-result-title">生成结果</h2>
-            <p>{{ running ? '正在整理镜头和文案' : '视频提示词' }}</p>
+            <p>{{ batchMode ? '批量生成的提示词' : running ? '正在整理镜头和文案' : '视频提示词' }}</p>
           </div>
         </div>
-        <a-button size="small" :disabled="!result.trim() || running" @click="copyResult">
+        <a-button v-if="!batchMode" size="small" :disabled="!result.trim() || running" @click="copyResult">
           <CopyOutlined aria-hidden="true" /> 复制
         </a-button>
       </header>
 
-      <div v-if="running || result" class="prompt-panel-body result-editor">
+      <div v-if="batchMode && (running || batchDrafts.length)" class="prompt-panel-body batch-results">
+        <div v-if="running" class="generation-status" role="status">
+          <span><LoadingOutlined aria-hidden="true" /> 正在生成 {{ batchTemplates.length }} 条提示词…</span>
+          <a-button type="link" size="small" @click="cancelGeneration">取消生成</a-button>
+        </div>
+        <template v-else>
+          <div class="batch-result-bar">
+            <div class="batch-result-source">
+              <strong>已生成 {{ batchDrafts.length }} 条</strong>
+              <span>{{ batchDrafts[0].knowledgeName }}</span>
+            </div>
+            <a-checkbox
+              :checked="allBatchDraftsSelected"
+              :indeterminate="selectedBatchDrafts.length > 0 && !allBatchDraftsSelected"
+              :disabled="!unsavedBatchDrafts.length"
+              @change="selectAllBatch($event.target.checked)"
+            >全选待保存</a-checkbox>
+          </div>
+          <ul class="batch-result-list" aria-label="本批提示词">
+            <li v-for="draft in batchDrafts" :key="draft.id" class="batch-result-item">
+              <a-checkbox
+                :checked="selectedDraftIds.includes(draft.id) && !savedBatchIds.has(draft.id)"
+                :disabled="savedBatchIds.has(draft.id)"
+                :aria-label="'选择' + draft.title"
+                @change="selectBatchDraft(draft.id, $event.target.checked)"
+              />
+              <details class="batch-draft-preview">
+                <summary><span>{{ draft.title }}</span><a-tag v-if="savedBatchIds.has(draft.id)" color="success">已保存</a-tag></summary>
+                <div class="batch-draft-body">{{ draft.body }}</div>
+              </details>
+            </li>
+          </ul>
+          <div class="batch-result-bar batch-save-actions">
+            <span aria-live="polite">已选 {{ selectedBatchDrafts.length }} 条</span>
+            <a-button type="primary" :disabled="!selectedBatchDrafts.length" @click="emit('save-batch', selectedBatchDrafts)">
+              <SaveOutlined aria-hidden="true" /> 保存选中到我的提示词
+            </a-button>
+          </div>
+        </template>
+      </div>
+
+      <div v-else-if="!batchMode && (running || result)" class="prompt-panel-body result-editor">
         <div v-if="running" class="generation-status" role="status">
           <span><LoadingOutlined aria-hidden="true" /> 正在生成提示词…</span>
           <a-button type="link" size="small" @click="cancelGeneration">取消生成</a-button>
@@ -179,9 +247,9 @@
             </a-button>
           </div>
           <div>
-            <a-button :disabled="!result.trim()" @click="saveResult"><SaveOutlined aria-hidden="true" /> 保存提示词</a-button>
-            <a-button type="primary" :disabled="!result.trim()" @click="emit('use', resultPayload())">
-              用于视频场景 <ArrowRightOutlined aria-hidden="true" />
+            <a-button :disabled="!result.trim()" @click="emitResult('save')"><SaveOutlined aria-hidden="true" /> 保存提示词</a-button>
+            <a-button type="primary" :disabled="!result.trim()" @click="emitResult('use')">
+              {{ resultIsSaved ? '带入场景' : '保存并带入场景' }} <ArrowRightOutlined aria-hidden="true" />
             </a-button>
           </div>
         </div>
@@ -193,7 +261,7 @@
           <span class="empty-spark"><ThunderboltOutlined /></span>
         </div>
         <h3>还没有生成结果</h3>
-        <p>填好创作需求后，生成镜头、口播和声音提示词。</p>
+        <p>{{ batchMode ? '选择知识库组及模板，生成后勾选要保存的提示词。' : '填好创作需求后，生成镜头、口播和声音提示词。' }}</p>
       </div>
 
       <footer class="generate-result-footer">
@@ -225,7 +293,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  AppstoreOutlined, ArrowRightOutlined, ArrowUpOutlined, BuildOutlined, CheckCircleFilled,
+  AppstoreOutlined, ArrowRightOutlined, ArrowUpOutlined, BuildOutlined, CheckCircleFilled, CloseOutlined,
   CopyOutlined, DownOutlined, EditOutlined, FileTextOutlined, LoadingOutlined, MessageOutlined,
   PlaySquareOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SwapOutlined, ThunderboltOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
@@ -234,10 +302,11 @@ import { generationExamples as ideas, promptCategories } from '../data/promptCat
 
 const props = defineProps({
   templates: { type: Array, default: () => [] },
+  savedPrompts: { type: Array, default: () => [] },
   remaining: { type: Number, default: 30 },
   seed: { type: Object, default: null }
 })
-const emit = defineEmits(['complete', 'save', 'use', 'reverse', 'manual'])
+const emit = defineEmits(['complete', 'save', 'save-batch', 'use', 'reverse', 'manual'])
 
 const maxBriefLength = 6000
 const groupIcons = {
@@ -259,11 +328,14 @@ const guideQuestions = [
 
 const brief = ref('')
 const briefError = ref('')
+const knowledgeError = ref('')
+const generationMode = ref('single')
+const batchMode = computed(() => generationMode.value === 'batch')
 const knowledgeId = ref('')
 const refreshedKnowledge = ref(null)
 const knowledgeGroups = computed(() => refreshedKnowledge.value ?? assetKnowledgeGroups.value)
 const knowledgeOptions = computed(() => [
-  { value: '', label: '不使用企业知识库' },
+  ...(batchMode.value ? [] : [{ value: '', label: '不使用企业知识库' }]),
   ...knowledgeGroups.value.map((group) => ({ value: group.id, label: group.name }))
 ])
 const selectedKnowledge = computed(() => knowledgeGroups.value.find((group) => group.id === knowledgeId.value))
@@ -271,15 +343,31 @@ const preference = ref('faithful')
 const expandedGroupId = ref('')
 const selectedTemplateId = ref('')
 const selectedTemplate = computed(() => props.templates.find((item) => item.id === selectedTemplateId.value))
+const selectedBatchTemplateIds = ref([])
+const templatesById = computed(() => new Map(props.templates.map((item) => [item.id, item])))
+const batchTemplates = computed(() => selectedBatchTemplateIds.value.map((id) => templatesById.value.get(id)).filter(Boolean))
+const activeTemplates = computed(() => batchMode.value ? batchTemplates.value : [selectedTemplate.value].filter(Boolean))
+const activeTemplateIds = computed(() => new Set(activeTemplates.value.map(({ id }) => id)))
+const selectedTemplateCategories = computed(() => new Set(activeTemplates.value.map(({ category }) => category)))
+const canGenerateBatch = computed(() => batchTemplates.value.length > 0 && batchTemplates.value.length <= props.remaining)
 const groups = computed(() => promptCategories.map((group) => ({
   ...group,
   templates: props.templates.filter((item) => item.category === group.id)
 })))
-const selectedGroup = computed(() => groups.value.find((group) => group.id === selectedTemplate.value?.category))
 
 const result = ref('')
 const resultPanel = ref(null)
 const resultMeta = ref({})
+const resultIsSaved = computed(() => Boolean(resultMeta.value.id && props.savedPrompts.some((item) =>
+  item.id === resultMeta.value.id && item.body?.trim() === result.value.trim()
+)))
+const batchDrafts = ref([])
+const selectedDraftIds = ref([])
+const savedBatchIds = computed(() => new Set(props.savedPrompts.map(({ id }) => id)))
+const unsavedBatchDrafts = computed(() => batchDrafts.value.filter(({ id }) => !savedBatchIds.value.has(id)))
+const selectedBatchDrafts = computed(() => unsavedBatchDrafts.value.filter(({ id }) => selectedDraftIds.value.includes(id)))
+const allBatchDraftsSelected = computed(() => unsavedBatchDrafts.value.length > 0
+  && unsavedBatchDrafts.value.length === selectedBatchDrafts.value.length)
 const running = ref(false)
 const showRefinement = ref(false)
 const refinement = ref('')
@@ -288,6 +376,7 @@ const guideIndex = ref(0)
 const guideAnswers = ref([])
 const currentGuide = computed(() => guideQuestions[guideIndex.value])
 let outputTimer
+let batchTimer
 let previousResult = ''
 
 function refreshKnowledge() {
@@ -295,8 +384,22 @@ function refreshKnowledge() {
   refreshedKnowledge.value = Array.isArray(savedGroups)
     ? savedGroups.filter((item) => item && item.id != null && typeof item.name === 'string')
     : null
-  if (!selectedKnowledge.value) knowledgeId.value = ''
+  if (!selectedKnowledge.value) knowledgeId.value = batchMode.value ? undefined : ''
   message.success('知识库列表已刷新')
+}
+
+function switchGenerationMode(mode) {
+  generationMode.value = mode
+  knowledgeError.value = ''
+  if (!knowledgeId.value) knowledgeId.value = batchMode.value ? undefined : ''
+}
+
+function selectAllBatch(checked) {
+  selectedDraftIds.value = checked ? unsavedBatchDrafts.value.map(({ id }) => id) : []
+}
+
+function selectBatchDraft(id, checked) {
+  selectedDraftIds.value = checked ? [...selectedDraftIds.value, id] : selectedDraftIds.value.filter((value) => value !== id)
 }
 
 function matchTemplate(text, preferredCategory) {
@@ -319,14 +422,28 @@ function matchTemplate(text, preferredCategory) {
 
 function selectTemplate(template) {
   if (!template) return
-  selectedTemplateId.value = template.id
+  if (batchMode.value) {
+    if (!selectedBatchTemplateIds.value.includes(template.id) && batchTemplates.value.length < props.remaining) {
+      selectedBatchTemplateIds.value.push(template.id)
+    }
+  } else {
+    selectedTemplateId.value = template.id
+  }
   expandedGroupId.value = template.category
+}
+
+function chooseTemplate(template) {
+  if (batchMode.value && selectedBatchTemplateIds.value.includes(template.id)) {
+    selectedBatchTemplateIds.value = selectedBatchTemplateIds.value.filter((id) => id !== template.id)
+    return
+  }
+  selectTemplate(template)
 }
 
 function applyIdea(idea) {
   brief.value = idea.text
   briefError.value = ''
-  selectTemplate(matchTemplate(idea.text, idea.category))
+  if (!batchMode.value) selectTemplate(matchTemplate(idea.text, idea.category))
 }
 
 function hasBrief() {
@@ -495,8 +612,40 @@ function startGeneration(answers = []) {
   streamResult(makeVideoPrompt({ request, template, knowledge, answers }), {
     title: request.split('\n')[0].slice(0, 40),
     category: template?.category ?? 'custom',
-    knowledgeId: knowledge?.id
+    templateId: template?.id,
+    knowledgeId: knowledge?.id,
+    knowledgeName: knowledge?.name
   })
+}
+
+function startBatchGeneration() {
+  if (running.value || !canGenerateBatch.value) return
+  const knowledge = selectedKnowledge.value
+  if (!knowledge) {
+    knowledgeError.value = '请选择用于批量生成的知识库组'
+    nextTick(() => document.getElementById('prompt-knowledge')?.focus())
+    return
+  }
+  if (!hasBrief()) return
+  const request = brief.value.trim()
+  const title = request.split('\n')[0].slice(0, 32)
+  const drafts = batchTemplates.value.map((template) => ({
+    id: createAssetId('prompt'),
+    title: `${title} · ${template.title}`,
+    body: makeVideoPrompt({ request, template, knowledge }),
+    category: template.category,
+    templateId: template.id,
+    knowledgeId: knowledge.id,
+    knowledgeName: knowledge.name
+  }))
+
+  running.value = true
+  batchTimer = setTimeout(() => {
+    batchDrafts.value = drafts
+    selectedDraftIds.value = drafts.map(({ id }) => id)
+    running.value = false
+    emit('complete', drafts.length)
+  }, 700)
 }
 
 function streamResult(text, metadata) {
@@ -526,8 +675,9 @@ function streamResult(text, metadata) {
 
 function cancelGeneration(silent = false) {
   clearInterval(outputTimer)
+  clearTimeout(batchTimer)
   running.value = false
-  result.value = previousResult
+  if (!batchMode.value) result.value = previousResult
   if (silent !== true) message.info('已取消生成')
 }
 
@@ -553,10 +703,10 @@ function resultPayload() {
   }
 }
 
-function saveResult() {
+function emitResult(action) {
   if (!result.value.trim()) return
   if (!resultMeta.value.id) resultMeta.value = { ...resultMeta.value, id: createAssetId('prompt') }
-  emit('save', resultPayload())
+  emit(action, resultPayload())
 }
 
 async function copyResult() {
@@ -575,17 +725,24 @@ async function copyResult() {
 watch(() => props.seed, (seed) => {
   if (!seed) return
   if (running.value) cancelGeneration(true)
+  switchGenerationMode(seed.mode === 'batch' ? 'batch' : 'single')
   briefError.value = ''
   refinement.value = ''
   showRefinement.value = false
   const template = props.templates.find((item) => item.id === seed.templateId)
   if (template) selectTemplate(template)
+  if (Object.hasOwn(seed, 'knowledgeId')) knowledgeId.value = seed.knowledgeId || (batchMode.value ? undefined : '')
+  if (batchMode.value) return
   if (seed.templateId && !seed.id && !seed.body) {
     result.value = ''
     resultMeta.value = {}
     return
   }
-  resultMeta.value = { id: seed.id, title: seed.title, category: seed.category, knowledgeId: seed.knowledgeId }
+  resultMeta.value = {
+    id: seed.id, title: seed.title, category: seed.category,
+    templateId: seed.templateId,
+    knowledgeId: seed.knowledgeId, knowledgeName: seed.knowledgeName
+  }
   result.value = seed.body ?? ''
   brief.value = seed.title ?? ''
   knowledgeId.value = seed.knowledgeId ?? ''
@@ -595,7 +752,10 @@ watch(() => props.seed, (seed) => {
   }
 }, { immediate: true })
 
-onBeforeUnmount(() => clearInterval(outputTimer))
+onBeforeUnmount(() => {
+  clearInterval(outputTimer)
+  clearTimeout(batchTimer)
+})
 </script>
 
 <style scoped>
@@ -745,6 +905,35 @@ onBeforeUnmount(() => clearInterval(outputTimer))
 .template-empty { padding: 5px 7px; }
 .template-empty :deep(.ant-btn) { font-size: 11px; }
 
+.batch-template-count { color: #6547dc; font-size: 12px; font-weight: 600; }
+.batch-template-chips { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; margin: 9px 0 0; padding: 0; }
+.batch-template-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px 3px 8px;
+  border: 1px solid #e7ddfb;
+  border-radius: 5px;
+  background: #f6f2ff;
+  color: #6247be;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.batch-template-chips button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 17px;
+  min-height: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.batch-template-chips button:not(:disabled):hover { background: #e7dcff; }
+.batch-template-chips button:disabled { opacity: .65; cursor: default; }
+
 .preference-field { border: 0; padding: 0; }
 .preference-field legend { width: auto; padding: 0; margin: 0 0 7px; }
 .preference-grid { display: grid; gap: 7px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -797,6 +986,53 @@ onBeforeUnmount(() => clearInterval(outputTimer))
 .result-actions { border-top: 1px solid #eeebf4; padding-top: 10px; }
 .result-actions :deep(.ant-btn-link) { padding-inline: 4px; color: #6144c7; }
 .result-actions :deep(.ant-btn-link:disabled) { color: #aaa4b8; }
+
+.batch-results { display: flex; flex: 1; flex-direction: column; gap: 13px; }
+.batch-result-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.batch-result-source { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.batch-result-source strong { flex: none; color: #343047; font-size: 13px; }
+.batch-result-source > span {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #f4efff;
+  color: #6547dc;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-result-bar :deep(.ant-checkbox-wrapper) { flex: none; color: #5e5572; font-size: 12px; }
+.batch-result-list { list-style: none; display: grid; gap: 7px; margin: 0; padding: 0 2px; max-height: 476px; overflow-y: auto; }
+.batch-result-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  padding: 8px 11px;
+  border: 1px solid #eae6f3;
+  border-radius: 8px;
+}
+.batch-result-item:has(.batch-draft-preview[open]) { border-color: #ded4fa; background: #fdfbff; }
+.batch-result-item :deep(.ant-checkbox-wrapper) { margin-top: 3px; }
+.batch-draft-preview { min-width: 0; }
+.batch-draft-preview summary { padding: 3px 0; color: #413457; cursor: pointer; font-size: 13px; font-weight: 580; }
+.batch-draft-preview summary::marker { color: #8063d9; }
+.batch-draft-preview summary span { overflow-wrap: anywhere; }
+.batch-draft-preview :deep(.ant-tag) { margin-left: 7px; margin-right: 0; }
+.batch-draft-body {
+  max-height: 290px;
+  overflow: auto;
+  margin: 6px 0 1px;
+  border-top: 1px solid #ede7f7;
+  padding-top: 8px;
+  color: #554d69;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.batch-save-actions { margin-top: auto; padding-top: 10px; border-top: 1px solid #eeebf4; }
+.batch-save-actions > span { color: #716e84; font-size: 12px; }
 
 .result-empty {
   display: grid;

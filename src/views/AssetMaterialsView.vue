@@ -219,6 +219,7 @@ import PageHeader from '../components/PageHeader.vue'
 import {
   assetMaterials, assetMaterialCategories, createAssetId, assetToday, storeAssetFile, removeAssetFile, useAssetFileUrls
 } from '../data/assetStore.js'
+import { isCreationFileInUse } from '../data/creationWorkspace'
 
 const router = useRouter()
 const route = useRoute()
@@ -449,7 +450,8 @@ function confirmDelete(items) {
     cancelText: '取消',
     okType: 'danger',
     async onOk() {
-      const results = await Promise.allSettled(items.map((item) => item.blobId ? removeAssetFile(item.blobId) : undefined))
+      const results = await Promise.allSettled(items.map(({ blobId }) =>
+        blobId && !isCreationFileInUse(blobId) ? removeAssetFile(blobId) : undefined))
       const deleted = new Set(items.filter((item, index) => results[index].status === 'fulfilled').map((item) => item.id))
       assetMaterials.value = assetMaterials.value.filter((item) => !deleted.has(item.id))
       selectedIds.value = selectedIds.value.filter((id) => !deleted.has(id))

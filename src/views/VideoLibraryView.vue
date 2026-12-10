@@ -36,8 +36,9 @@
           <div class="video-grid">
             <div v-for="v in filteredVideos" :key="v.id" class="video-card">
               <div class="vc-wrap">
-                <VideoCover :cover="v.cover" :emoji="v.emoji" :duration="kind.key === 'video' ? v.duration : ''"
-                  :badge="kind.key === 'drama' ? `${episodeCount(v)} 集` : v.quality" @click="openVideo(v)" />
+                <VideoCover :cover="v.poster ? `url(${v.poster}) center / cover` : v.cover" :emoji="v.poster ? '' : v.emoji"
+                  :duration="kind.key === 'video' ? v.duration : ''"
+                  :badge="kind.key === 'drama' ? `${episodeCount(v)} 集` : v.sample ? '示例成片' : v.quality" @click="openVideo(v)" />
                 <button type="button" class="vc-check" :aria-label="'选择 ' + v.title" :aria-pressed="selected.includes(v.id)" @click.stop="toggleSelect(v.id)">
                   <CheckOutlined v-if="selected.includes(v.id)" aria-hidden="true" />
                 </button>
@@ -74,9 +75,11 @@
     </a-tabs>
 
     <!-- 播放与分集预览 -->
-    <a-modal v-model:open="playVisible" :title="playVideo?.title" width="720px" :footer="null" @cancel="clearVideoFocus">
+    <a-modal v-model:open="playVisible" :title="playVideo?.title" width="720px" :footer="null" destroy-on-close @cancel="clearVideoFocus">
       <div class="player">
-        <div class="player-screen" :style="{ background: playVideo?.cover }">
+        <video v-if="playVideo?.sampleSrc" :key="playVideo.id" class="sample-player" :src="playVideo.sampleSrc"
+          :poster="playVideo.poster" :aria-label="playVideo.title" controls playsinline preload="metadata" />
+        <div v-else class="player-screen" :style="{ background: playVideo?.cover }">
           <span>{{ playVideo?.emoji }}</span>
           <div class="player-play">▶</div>
           <span v-if="playIsDrama" class="player-episode">第 {{ currentEpisode }} 集</span>
@@ -84,6 +87,13 @@
         <div v-if="playIsDrama" class="player-info" aria-live="polite">
           <strong>第 {{ currentEpisode }} 集<span v-if="playVideo.episodeTitles?.[currentEpisode - 1]"> · {{ playVideo.episodeTitles[currentEpisode - 1] }}</span></strong>
           <div class="pi-sub">{{ playVideo.quality }} · 全剧 {{ playVideo.duration }}</div>
+        </div>
+        <div v-else-if="playVideo?.sample" class="player-info sample-info">
+          <div>
+            <div><strong>示例成片</strong> · 创作配置 {{ playVideo.size }} / {{ playVideo.duration }}</div>
+            <div class="pi-sub">{{ playVideo.date }} · 视频为原型预览素材</div>
+          </div>
+          <a-button v-if="playVideo.taskId" type="link" size="small" @click="openSourceTask(playVideo)">查看创作记录</a-button>
         </div>
         <div v-else class="player-info">
           <div><strong>{{ playVideo?.title }}</strong> · {{ playVideo?.quality }} · {{ playVideo?.duration }}</div>
@@ -123,10 +133,12 @@ import {
 import PageHeader from '../components/PageHeader.vue'
 import VideoCover from '../components/VideoCover.vue'
 import { videos as seedVideos } from '../data/mock'
+import { generatedVideos, removeGeneratedVideo } from '../data/creationWorkspace'
 
 const router = useRouter()
 const route = useRoute()
-const videos = ref([...seedVideos])
+const sampleCatalog = ref([...seedVideos])
+const videos = computed(() => [...generatedVideos.value, ...sampleCatalog.value])
 const videoKinds = [
   { key: 'video', label: 'AI 视频', searchLabel: '搜索 AI 视频', icon: VideoCameraOutlined },
   { key: 'drama', label: 'AI 漫剧', searchLabel: '搜索漫剧作品', icon: PlaySquareOutlined }
@@ -152,7 +164,10 @@ const activeKind = computed(() => focusedVideo.value
   ? videoKind(focusedVideo.value)
   : route.query.tab === 'drama' ? 'drama' : 'video'
 )
-const visibleCategories = computed(() => ['全部', ...videoCategories.value])
+const visibleCategories = computed(() => ['全部', ...new Set([
+  ...videoCategories.value,
+  ...generatedVideos.value.map(({ cat }) => cat)
+])])
 const kindVideos = computed(() => videos.value.filter((video) => videoKind(video) === activeKind.value))
 const kindCounts = computed(() => Object.fromEntries(videoKinds.map(({ key }) => [
   key, videos.value.filter((video) => videoKind(video) === key).length
@@ -184,26 +199,33 @@ const toggleSelect = (id) => {
 }
 
 const playVisible = ref(false)
-const playVideo = ref(null)
+const playVideoId = ref(null)
+const playVideo = computed(() => videos.value.find(({ id }) => id === playVideoId.value))
 const currentEpisode = ref(1)
 const playIsDrama = computed(() => playVideo.value && videoKind(playVideo.value) === 'drama')
-const openVideo = (v) => { playVideo.value = v; currentEpisode.value = 1; playVisible.value = true }
+const openVideo = (v) => { playVideoId.value = v.id; currentEpisode.value = 1; playVisible.value = true }
 const clearVideoFocus = () => {
   if (typeof route.query.focus === 'string') switchKind(activeKind.value)
 }
-watch(focusedVideo, (video) => {
-  if (video) openVideo(video)
+watch([() => route.query.focus, () => focusedVideo.value?.id], () => {
+  if (focusedVideo.value) openVideo(focusedVideo.value)
   else playVisible.value = false
 }, { immediate: true })
+const openSourceTask = (v) => router.push({ name: 'records', query: { batch: v.batchId || undefined, focus: v.taskId } })
 const publish = (v) => { sessionStorage.setItem('dreamfactory_publish_video', v.title); router.push('/publish') }
-const removeVideo = (id) => { videos.value = videos.value.filter((v) => v.id !== id); message.success('已删除') }
+const removeVideo = (id) => {
+  if (!removeGeneratedVideo(id)) sampleCatalog.value = sampleCatalog.value.filter((v) => v.id !== id)
+  selected.value = selected.value.filter((value) => value !== id)
+  if (!visibleCategories.value.includes(activeCategory.value)) activeCategory.value = '全部'
+  message.success('已删除')
+}
 
 const newCatVisible = ref(false)
 const newCatName = ref('')
 const createCat = () => {
   const name = newCatName.value.trim()
   if (!name) return message.warning('请输入分类名称')
-  if (name === '全部' || videoCategories.value.includes(name)) return message.warning('已有同名分类')
+  if (visibleCategories.value.includes(name)) return message.warning('已有同名分类')
   videoCategories.value.push(name)
   newCatVisible.value = false
   newCatName.value = ''
@@ -244,9 +266,11 @@ const createCat = () => {
 .empty { padding: 60px 0; }
 
 .player-screen { position: relative; height: 340px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 110px; }
+.sample-player { display: block; width: 100%; height: 340px; border-radius: 10px; background: #151221; object-fit: contain; }
 .player-play { position: absolute; width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,0.92); color: var(--primary); font-size: 22px; display: flex; align-items: center; justify-content: center; padding-left: 4px; }
 .player-episode { position: absolute; top: 12px; left: 12px; padding: 4px 9px; border-radius: 6px; background: #242036bf; color: #fff; font-size: 12px; }
 .player-info { margin-top: 14px; font-size: 14px; }
+.sample-info { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .pi-sub { font-size: 12px; color: var(--text-sub); margin-top: 4px; }
 .chapters { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
 .chapters-head { font-size: 14px; font-weight: 600; margin: 0 0 12px; }

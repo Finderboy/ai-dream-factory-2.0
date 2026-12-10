@@ -7,19 +7,15 @@
           <h2 :id="headingId">{{ step.title }}</h2>
           <span class="multi-tag">可多选</span>
         </div>
-        <p>{{ step.description }}</p>
+        <p>{{ pickerDescription }}</p>
       </div>
       <span class="picked-count" :class="{ populated: selectedIds.length > 0 }" aria-live="polite">
         已选 {{ selectedIds.length }} {{ step.unit }}
       </span>
     </header>
 
-    <div class="picker-tools">
+    <div v-if="!blocked" class="picker-tools">
       <div class="picker-find">
-        <a-button v-if="kind === 'prompts'" size="small" class="mine-filter" :aria-pressed="onlyMine" @click="onlyMine = !onlyMine">
-          <template #icon><FolderOpenOutlined aria-hidden="true" /></template>
-          我的提示词
-        </a-button>
         <a-input
           v-model:value="keyword"
           allow-clear
@@ -41,15 +37,15 @@
         <a-button size="small" :aria-label="'刷新' + step.asset" :title="'刷新' + step.asset" @click="$emit('refresh')">
           <template #icon><ReloadOutlined aria-hidden="true" /></template>
         </a-button>
-        <a-button v-if="kind === 'prompts'" size="small" class="new-prompt" @click="$emit('add-prompt')">
-          <template #icon><PlusOutlined aria-hidden="true" /></template>
-          粘贴提示词
+        <a-button v-if="kind === 'prompts' && items.length" size="small" class="new-prompt" @click="$emit('open-prompts')">
+          <template #icon><ArrowRightOutlined aria-hidden="true" /></template>
+          {{ generateLabel }}
         </a-button>
       </div>
     </div>
 
     <div v-if="categories.length" class="picker-filters" role="group" :aria-label="step.asset + '分类'">
-      <button type="button" :aria-pressed="activeCategory === ''" @click="activeCategory = ''">全部</button>
+      <button type="button" :aria-pressed="activeCategory === ''" @click="activeCategory = ''">{{ kind === 'prompts' ? '全部分类' : '全部' }}</button>
       <button
         v-for="category in categories"
         :key="category"
@@ -61,7 +57,7 @@
 
     <div class="picker-content">
       <ul v-if="visibleItems.length" class="picker-grid">
-        <li v-for="item in visibleItems" :key="item.id" class="picker-option" :class="{ 'has-edit': item.editable }">
+        <li v-for="item in visibleItems" :key="item.id" class="picker-option">
           <button
             type="button"
             class="item-button"
@@ -95,24 +91,15 @@
               </span>
             </span>
           </button>
-          <button
-            v-if="kind === 'prompts' && item.editable"
-            class="prompt-edit"
-            type="button"
-            :aria-label="'编辑提示词 ' + item.title"
-            @click="$emit('edit-prompt', item.id)"
-          >
-            <EditOutlined aria-hidden="true" /> 编辑
-          </button>
         </li>
       </ul>
 
       <div v-else class="picker-empty">
         <span class="empty-icon" aria-hidden="true"><component :is="step.icon" /></span>
         <h3>{{ emptyTitle }}</h3>
-        <a-button v-if="filtersApplied" size="small" @click="resetFilters">{{ onlyMine ? '清除搜索与分类' : '清除筛选' }}</a-button>
-        <a-button v-else-if="onlyMine" size="small" @click="onlyMine = false">查看全部提示词</a-button>
-        <a-button v-else-if="kind === 'prompts'" size="small" @click="$emit('add-prompt')">粘贴提示词</a-button>
+        <a-button v-if="blocked" type="primary" size="small" @click="$emit('choose-knowledge')">选择知识库组</a-button>
+        <a-button v-else-if="filtersApplied" size="small" @click="resetFilters">清除筛选</a-button>
+        <a-button v-else-if="kind === 'prompts'" type="primary" size="small" @click="$emit('open-prompts')">{{ generateLabel }}</a-button>
       </div>
     </div>
 
@@ -134,7 +121,7 @@
           <template #icon><LeftOutlined aria-hidden="true" /></template>
           上一步
         </a-button>
-        <a-button type="primary" @click="$emit('next')">
+        <a-button type="primary" :disabled="blocked" @click="$emit('next')">
           {{ kind === 'prompts' ? '完成选择' : '下一步' }}
           <RightOutlined aria-hidden="true" />
         </a-button>
@@ -146,13 +133,11 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import {
+  ArrowRightOutlined,
   CheckOutlined,
-  EditOutlined,
   FileTextOutlined,
-  FolderOpenOutlined,
   LeftOutlined,
   PictureOutlined,
-  PlusOutlined,
   ReloadOutlined,
   RightOutlined,
   SearchOutlined,
@@ -163,10 +148,13 @@ import { promptCategories } from '../data/promptCatalog'
 const props = defineProps({
   kind: { type: String, required: true, validator: (kind) => ['images', 'roles', 'prompts'].includes(kind) },
   items: { type: Array, default: () => [] },
-  selectedIds: { type: Array, default: () => [] }
+  selectedIds: { type: Array, default: () => [] },
+  needsKnowledge: Boolean,
+  knowledgeName: { type: String, default: '' },
+  batchPrompts: Boolean
 })
 
-defineEmits(['toggle', 'select-page', 'clear', 'refresh', 'previous', 'next', 'add-prompt', 'edit-prompt'])
+defineEmits(['toggle', 'select-page', 'clear', 'refresh', 'previous', 'next', 'open-prompts', 'choose-knowledge'])
 
 const steps = {
   images: {
@@ -186,10 +174,9 @@ const steps = {
     pageSize: 8
   },
   prompts: {
-    title: '选择提示词',
+    title: '选择我的提示词',
     asset: '提示词',
     unit: '条',
-    description: '为视频选用已有提示词，或粘贴本场景专用文案。',
     icon: FileTextOutlined,
     pageSize: 6
   }
@@ -197,25 +184,32 @@ const steps = {
 
 const keyword = ref('')
 const activeCategory = ref('')
-const onlyMine = ref(false)
 const pageNumber = ref(1)
 const failedImages = reactive(new Set())
 const step = computed(() => steps[props.kind])
+const blocked = computed(() => props.kind === 'prompts' && props.needsKnowledge)
+const pickerDescription = computed(() => {
+  if (props.kind !== 'prompts') return step.value.description
+  if (blocked.value) return '先选择知识库组，再挑选已保存的提示词。'
+  return props.knowledgeName ? `来自「${props.knowledgeName}」的个人提示词。` : '未关联知识库的个人提示词。'
+})
+const generateLabel = computed(() => props.batchPrompts ? '去批量生成提示词' : '去生成提示词')
 const headingId = computed(() => 'scene-picker-' + props.kind + '-title')
 const selectedSet = computed(() => new Set(props.selectedIds))
-const categories = computed(() => props.kind === 'prompts'
-  ? promptCategories.map(({ label }) => label)
-  : [...new Set(props.items.map(({ category }) => category).filter(Boolean))]
-)
+const categories = computed(() => {
+  if (props.kind === 'prompts') return props.items.length ? promptCategories.map(({ label }) => label) : []
+  return [...new Set(props.items.map(({ category }) => category).filter(Boolean))]
+})
 const filtersApplied = computed(() => Boolean(keyword.value.trim() || activeCategory.value))
 const emptyTitle = computed(() => {
+  if (blocked.value) return '请先选择知识库组'
   if (filtersApplied.value) return '未找到匹配的' + step.value.asset
-  return onlyMine.value ? '还没有已保存的提示词' : '暂无可选' + step.value.asset
+  if (props.kind !== 'prompts') return '暂无可选' + step.value.asset
+  return props.knowledgeName ? '该知识库组暂无已保存的提示词' : '暂无未关联知识库的提示词'
 })
 const filteredItems = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
   return props.items.filter((item) =>
-    (!onlyMine.value || item.savedPrompt) &&
     (!activeCategory.value || item.category === activeCategory.value) &&
     (!query || [item.title, item.description, item.category, item.meta].some((value) =>
       typeof value === 'string' && value.toLocaleLowerCase().includes(query)
@@ -232,15 +226,12 @@ const pageFullySelected = computed(() =>
   visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedSet.value.has(id))
 )
 
-watch([keyword, activeCategory, onlyMine], () => { pageNumber.value = 1 })
+watch([keyword, activeCategory], () => { pageNumber.value = 1 })
 watch(maxPage, (maximum) => { if (pageNumber.value > maximum) pageNumber.value = maximum })
 watch(categories, (available) => {
   if (activeCategory.value && !available.includes(activeCategory.value)) activeCategory.value = ''
 })
-watch(() => props.kind, () => {
-  onlyMine.value = false
-  resetFilters()
-})
+watch(() => props.kind, resetFilters)
 
 function resetFilters() {
   keyword.value = ''
@@ -337,8 +328,6 @@ function resetFilters() {
 .picker-find { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
 .picker-search { width: 210px; max-width: 100%; }
 .picker-search :deep(.ant-input-prefix) { margin-inline-end: 6px; color: #77718b; }
-.picker-find .mine-filter { height: 29px; border-color: #ded3fa; color: #6541bd; font-size: 12px; }
-.picker-find .mine-filter[aria-pressed='true'] { border-color: #c4adfa; background: #f1ebff; font-weight: 650; }
 
 .picker-actions,
 .picker-filters,
@@ -523,23 +512,6 @@ function resetFilters() {
 .scene-picker[data-kind='prompts'] .item-heading { padding-inline-end: 24px; }
 .scene-picker[data-kind='prompts'] .item-heading strong { flex: 1; }
 .scene-picker[data-kind='prompts'] .item-heading .item-category { max-width: 43%; }
-.has-edit .item-button { padding-bottom: 32px !important; }
-
-.prompt-edit {
-  position: absolute;
-  inset: auto 10px 6px auto;
-  padding: 3px 5px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #6544bb;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.prompt-edit:hover { background: #eee5ff; }
-
 .picker-empty {
   display: grid;
   min-height: 194px;

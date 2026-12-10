@@ -1,21 +1,26 @@
 <template>
   <div class="page">
-    <PageHeader title="AI 视频创作记录" tag="创作输入" tag-color="#ff9e5e"
-      desc="查看正在创作和已完成的任务，成功后进入视频集，可对单条视频做二次创作。" />
+    <PageHeader title="AI 视频创作记录"
+      desc="查看任务进度、提交时的创作参数和对应成片。" />
 
     <div class="records-card">
       <div class="toolbar">
         <a-radio-group v-model:value="statusFilter" button-style="solid" class="status-tabs">
-          <a-radio-button value="all">全部 <span class="tab-count">{{ tasks.length }}</span></a-radio-button>
+          <a-radio-button value="all">全部 <span class="tab-count">{{ batchTasks.length }}</span></a-radio-button>
+          <a-radio-button value="queued">排队中 <span class="tab-count">{{ countOf('queued') }}</span></a-radio-button>
           <a-radio-button value="running">创作中 <span class="tab-count">{{ countOf('running') }}</span></a-radio-button>
           <a-radio-button value="done">已完成 <span class="tab-count">{{ countOf('done') }}</span></a-radio-button>
           <a-radio-button value="failed">失败 <span class="tab-count">{{ countOf('failed') }}</span></a-radio-button>
         </a-radio-group>
         <div class="tool-right">
           <a-input-search v-model:value="keyword" placeholder="搜索任务名称 / ID" style="width: 240px" allow-clear />
-          <a-range-picker v-model:value="dateRange" />
-          <a-button @click="message.success('记录已刷新')"><ReloadOutlined /></a-button>
+          <a-range-picker v-model:value="dateRange" format="YYYY-MM-DD" />
+          <a-button aria-label="刷新创作记录" @click="refreshCreationTasks()"><ReloadOutlined /></a-button>
         </div>
+      </div>
+      <div v-if="batchId" class="batch-filter">
+        <span>当前批次 · {{ batchTasks.length }} 条任务</span>
+        <a-button type="link" size="small" @click="clearBatch">查看全部批次</a-button>
       </div>
 
       <a-table :columns="columns" :data-source="filteredTasks" :pagination="{ pageSize: 8, showSizeChanger: false, showTotal: (t) => `共 ${t} 条` }" row-key="id" size="middle">
@@ -30,7 +35,10 @@
             </div>
           </template>
           <template v-if="column.key === 'role'"><span class="cell-role">{{ record.role }}</span></template>
-          <template v-if="column.key === 'size'"><a-tag class="size-tag">{{ record.size }}</a-tag></template>
+          <template v-if="column.key === 'size'">
+            <a-tag class="size-tag">{{ record.size }}</a-tag>
+            <span v-if="record.duration" class="cell-duration">{{ record.duration }} 秒</span>
+          </template>
           <template v-if="column.key === 'progress'">
             <div class="progress-cell">
               <a-progress :percent="record.progress" :size="['100%', 8]" :showInfo="false"
@@ -42,35 +50,82 @@
             <a-tag :color="taskStatusMap[record.status].color">{{ taskStatusMap[record.status].text }}</a-tag>
           </template>
           <template v-if="column.key === 'action'">
-            <a-button v-if="record.status === 'done'" type="link" size="small" @click="goVideo(record)">查看成片</a-button>
-            <a-button v-if="record.status === 'done'" type="link" size="small" @click="recreate(record)">二次创作</a-button>
-            <a-button v-if="record.status === 'running'" type="link" size="small" @click="message.info('演示：查看实时进度')">进度</a-button>
-            <a-button v-if="record.status === 'failed'" type="link" size="small" @click="retry(record)">重试</a-button>
+            <template v-if="record.status === 'done'">
+              <template v-if="hasVideo(record)">
+                <a-button type="link" size="small" @click="goVideo(record)">查看成片</a-button>
+                <a-button type="link" size="small" @click="recreate(record)">二次创作</a-button>
+              </template>
+              <span v-else class="muted">成片已移除</span>
+            </template>
+            <template v-else-if="record.status === 'failed'">
+              <a-button type="link" size="small" @click="openTask(record)">失败原因</a-button>
+              <a-button type="link" size="small" @click="retry(record)">重试</a-button>
+            </template>
           </template>
         </template>
       </a-table>
     </div>
 
-    <a-modal :open="Boolean(detailTask)" title="任务详情" :width="480" @cancel="closeTask">
+    <a-modal :open="Boolean(detailTask)" title="任务详情" :width="680" @cancel="closeTask">
       <template v-if="detailTask">
         <h2 class="task-detail-name">{{ detailTask.name }}</h2>
-        <a-descriptions :column="1" size="small">
+        <a-descriptions :column="2" size="small">
           <a-descriptions-item label="任务编号">{{ detailTask.id }}</a-descriptions-item>
-          <a-descriptions-item label="角色">{{ detailTask.role }}</a-descriptions-item>
-          <a-descriptions-item label="尺寸">{{ detailTask.size }}</a-descriptions-item>
           <a-descriptions-item label="创建时间">{{ detailTask.time }}</a-descriptions-item>
+          <a-descriptions-item v-if="detailTask.batchId" label="批次编号" :span="2">{{ detailTask.batchId }}</a-descriptions-item>
+          <a-descriptions-item label="尺寸">{{ detailTask.size }}</a-descriptions-item>
+          <a-descriptions-item v-if="detailTask.duration" label="时长">{{ detailTask.duration }} 秒</a-descriptions-item>
+          <a-descriptions-item v-else label="角色">{{ detailTask.role }}</a-descriptions-item>
           <a-descriptions-item label="状态">
             <a-tag :color="taskStatusMap[detailTask.status].color">{{ taskStatusMap[detailTask.status].text }}</a-tag>
+            <span v-if="detailTask.attempt > 1" class="muted">第 {{ detailTask.attempt }} 次尝试</span>
           </a-descriptions-item>
           <a-descriptions-item label="创作进度">
             <a-progress :percent="detailTask.progress" class="task-detail-progress"
               :stroke-color="detailTask.status === 'failed' ? '#ff4d4f' : '#7c5cff'" />
           </a-descriptions-item>
         </a-descriptions>
+        <a-alert v-if="detailTask.status === 'failed'" type="error" show-icon message="创作失败"
+          :description="detailTask.error || '该任务生成失败，可以按提交时的参数重试。'" class="detail-alert" />
+        <a-alert v-else-if="detailTask.status === 'done' && !hasVideo(detailTask)" type="info" show-icon
+          message="成片已从 AI 视频集移除" class="detail-alert" />
+
+        <section v-if="snapshot" class="task-inputs" aria-labelledby="task-inputs-title">
+          <h3 id="task-inputs-title">提交时的创作参数</h3>
+          <a-descriptions :column="2" size="small">
+            <a-descriptions-item label="视频场景">{{ snapshot.sceneName }}</a-descriptions-item>
+            <a-descriptions-item label="知识库组">{{ snapshot.knowledge?.name || '未使用' }}</a-descriptions-item>
+          </a-descriptions>
+          <div class="snapshot-media">
+            <div v-for="group in snapshotAssets" :key="group.label" class="snapshot-group">
+              <h4>{{ group.label }} <span class="muted">{{ group.items.length }}</span></h4>
+              <ul>
+                <li v-for="asset in group.items" :key="asset.id" :title="asset.name">
+                  <img v-if="fileUrls[asset.blobId] || asset.src" :src="fileUrls[asset.blobId] || asset.src" alt="" loading="lazy" />
+                  <span v-else-if="asset.cover" class="snapshot-icon" :style="{ background: asset.cover }" aria-hidden="true">{{ asset.emoji }}</span>
+                  <PictureOutlined v-else aria-hidden="true" />
+                  <span>{{ asset.name }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div class="snapshot-prompt">
+            <h4>主提示词 <span class="muted">{{ snapshot.prompt.title }}</span></h4>
+            <p>{{ snapshot.prompt.body }}</p>
+          </div>
+          <details v-if="snapshot.knowledge" class="snapshot-knowledge">
+            <summary>查看提交时的知识库内容</summary>
+            <p v-if="snapshot.knowledge.introduction">{{ snapshot.knowledge.introduction }}</p>
+            <p v-if="snapshot.knowledge.sellingPoints">{{ snapshot.knowledge.sellingPoints }}</p>
+            <p v-if="snapshot.knowledge.productKeywords">{{ snapshot.knowledge.productKeywords }}</p>
+          </details>
+        </section>
       </template>
       <template #footer>
         <a-button @click="closeTask">关闭</a-button>
-        <a-button v-if="detailTask?.status === 'done'" type="primary" @click="goVideo">查看成片</a-button>
+        <a-button v-if="detailTask?.status === 'done' && hasVideo(detailTask)" @click="recreate(detailTask)">二次创作</a-button>
+        <a-button v-if="detailTask?.status === 'done' && hasVideo(detailTask)" type="primary" @click="goVideo(detailTask)">查看成片</a-button>
+        <a-button v-if="detailTask?.status === 'failed'" type="primary" @click="retry(detailTask)">按原参数重试</a-button>
       </template>
     </a-modal>
   </div>
@@ -80,51 +135,75 @@
 import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { ReloadOutlined } from '@ant-design/icons-vue'
+import { PictureOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
-import { createTasks, taskStatusMap } from '../data/mock'
+import { useAssetFileUrls } from '../data/assetStore'
+import { taskStatusMap, videos as seedVideos } from '../data/mock'
+import { creationTasks, generatedVideos, refreshCreationTasks, retryCreationTask } from '../data/creationWorkspace'
 
 const router = useRouter()
 const route = useRoute()
-const tasks = ref([...createTasks])
 const statusFilter = ref('all')
 const keyword = ref('')
 const dateRange = ref([])
-const detailTask = ref(null)
+const detailTaskId = ref(null)
+const detailTask = computed(() => creationTasks.value.find(({ id }) => id === detailTaskId.value))
+const snapshot = computed(() => detailTask.value?.snapshot)
+const snapshotAssets = computed(() => snapshot.value ? [
+  { label: '参考图', items: snapshot.value.images },
+  { label: '角色', items: snapshot.value.roles }
+] : [])
+const fileUrls = useAssetFileUrls(computed(() => snapshotAssets.value.flatMap(({ items }) => items)))
+const batchId = computed(() => typeof route.query.batch === 'string' ? route.query.batch : '')
+const batchTasks = computed(() => batchId.value
+  ? creationTasks.value.filter((task) => task.batchId === batchId.value)
+  : creationTasks.value)
+const availableVideoIds = computed(() => new Set([...seedVideos, ...generatedVideos.value].map(({ id }) => String(id))))
+const hasVideo = (task) => availableVideoIds.value.has(String(task.videoId))
 
-const openTask = (task) => { detailTask.value = task }
+const openTask = (task) => { detailTaskId.value = task.id }
 const closeTask = () => {
-  detailTask.value = null
+  detailTaskId.value = null
   if (typeof route.query.focus === 'string') {
     router.replace({ query: { ...route.query, focus: undefined } })
   }
 }
+const clearBatch = () => router.replace({ query: { ...route.query, batch: undefined } })
 
 watch(() => route.query.focus, (focus) => {
-  const task = typeof focus === 'string' && tasks.value.find(({ id }) => id === focus)
-  openTask(task || null)
+  detailTaskId.value = typeof focus === 'string' ? focus : null
 }, { immediate: true })
+watch(batchId, () => { statusFilter.value = 'all' })
 
-const countOf = (s) => tasks.value.filter((t) => t.status === s).length
-const filteredTasks = computed(() => tasks.value.filter((t) => {
-  const okStatus = statusFilter.value === 'all' || t.status === statusFilter.value
-  const okKey = !keyword.value || t.name.includes(keyword.value) || t.id.includes(keyword.value)
-  return okStatus && okKey
-}))
+const countOf = (status) => batchTasks.value.filter((task) => task.status === status).length
+const filteredTasks = computed(() => {
+  const search = keyword.value.trim().toLowerCase()
+  const [from, to] = dateRange.value || []
+  const firstDay = from?.format('YYYY-MM-DD')
+  const lastDay = to?.format('YYYY-MM-DD')
+  return batchTasks.value.filter((task) => {
+    const date = task.time.slice(0, 10)
+    return (statusFilter.value === 'all' || task.status === statusFilter.value)
+      && (!search || `${task.name} ${task.id}`.toLowerCase().includes(search))
+      && (!firstDay || (date >= firstDay && date <= lastDay))
+  })
+})
 
 const columns = [
   { title: '任务名称', key: 'name', width: '28%' },
   { title: '角色', key: 'role', width: '9%' },
-  { title: '尺寸', key: 'size', width: '9%' },
+  { title: '尺寸 / 时长', key: 'size', width: '12%' },
   { title: '进度', key: 'progress', width: '18%' },
   { title: '状态', key: 'status', width: '11%' },
   { title: '创建时间', dataIndex: 'time', key: 'time', width: '15%' },
   { title: '操作', key: 'action', width: '16%' }
 ]
 
-const goVideo = () => router.push('/videos')
-const recreate = () => router.push('/recreate')
-const retry = (r) => { r.status = 'running'; r.progress = 10; message.success(`已重新提交任务 ${r.id}`) }
+const goVideo = (task) => router.push({ name: 'videos', query: { focus: String(task.videoId) } })
+const recreate = (task) => router.push({ name: 'recreate', query: { video: String(task.videoId) } })
+const retry = (task) => {
+  if (retryCreationTask(task.id)) message.success('已按原参数重新提交')
+}
 </script>
 
 <style scoped>
@@ -134,6 +213,7 @@ const retry = (r) => { r.status = 'running'; r.progress = 10; message.success(`�
 .status-tabs :deep(.ant-radio-button-wrapper) { font-size: 12px; }
 .tab-count { background: rgba(0,0,0,0.06); border-radius: 8px; padding: 0 5px; font-size: 10px; margin-left: 2px; }
 .tool-right { display: flex; align-items: center; gap: 10px; }
+.batch-filter { display: flex; align-items: center; justify-content: space-between; padding: 5px 12px; margin-bottom: 12px; border-radius: 7px; background: #f6f2ff; color: #5b447f; font-size: 12px; }
 .name-cell { display: flex; align-items: center; gap: 10px; }
 .nc-thumb { width: 34px; height: 34px; border-radius: 7px; background: #f3efff; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
 .nc-title { padding: 0; border: 0; background: none; color: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
@@ -141,6 +221,23 @@ const retry = (r) => { r.status = 'running'; r.progress = 10; message.success(`�
 .nc-id { font-size: 10px; color: var(--text-sub); margin-top: 2px; }
 .task-detail-name { margin: 16px 0; font-size: 16px; font-weight: 650; }
 .task-detail-progress { width: min(100%, 225px); }
+.detail-alert { margin-top: 8px; }
+.task-inputs { margin-top: 16px; padding: 14px; border: 1px solid #e9e2f6; border-radius: 9px; background: #faf8ff; }
+.task-inputs h3 { margin: 0 0 9px; font-size: 14px; font-weight: 650; }
+.task-inputs h4 { margin: 0 0 7px; font-size: 12px; font-weight: 600; }
+.snapshot-media { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 7px 0 12px; }
+.snapshot-group ul { display: flex; flex-wrap: wrap; gap: 5px; max-height: 120px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.snapshot-group li { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 3px 6px; border: 1px solid #e8e1f4; border-radius: 5px; background: #fff; font-size: 11px; }
+.snapshot-group li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snapshot-group img { width: 22px; height: 22px; border-radius: 3px; object-fit: cover; }
+.snapshot-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; flex-shrink: 0; }
+.snapshot-prompt p, .snapshot-knowledge p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.snapshot-prompt p { max-height: 156px; overflow: auto; padding: 9px; border: 1px solid #e8e1f4; border-radius: 6px; background: #fff; font-size: 12px; }
+.snapshot-knowledge { margin-top: 9px; font-size: 12px; }
+.snapshot-knowledge summary { cursor: pointer; color: var(--primary-deep); }
+.snapshot-knowledge p { margin-top: 6px; }
+.muted, .cell-duration { color: var(--text-sub); font-size: 11px; }
+.cell-duration { margin-left: 6px; white-space: nowrap; }
 .cell-role { font-size: 12px; }
 .size-tag { font-size: 10px; margin: 0; color: var(--primary-deep); background: #f3efff; border-color: #e6ddff; }
 .progress-cell { display: flex; align-items: center; gap: 8px; }

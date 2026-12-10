@@ -1,13 +1,14 @@
 import { savedRef } from './assetStore'
+import { personalPromptRecords } from './promptWorkspace'
 
 const sampleVideoScenes = [
   {
     id: 'scene-beauty-main',
     name: '12月美妆新品·主场景',
-    status: 'active',
+    status: 'draft',
     imageIds: ['material-serum', 'material-cosmetics', 'material-studio'],
     roleIds: ['1', '5'],
-    promptIds: ['prompt-demo-1', 'launch-opening'],
+    promptIds: [],
     customPrompts: [],
     knowledgeId: '1',
     size: '9:16',
@@ -19,10 +20,10 @@ const sampleVideoScenes = [
   {
     id: 'scene-family-demo',
     name: '母婴用品种草·场景 B',
-    status: 'active',
+    status: 'draft',
     imageIds: ['material-interior', 'preset-2'],
     roleIds: ['3'],
-    promptIds: ['prompt-demo-3', 'daily-vignette'],
+    promptIds: [],
     customPrompts: [],
     knowledgeId: '2',
     size: '9:16',
@@ -37,7 +38,7 @@ const sampleVideoScenes = [
     status: 'draft',
     imageIds: ['material-office'],
     roleIds: ['4'],
-    promptIds: ['prompt-demo-2'],
+    promptIds: [],
     customPrompts: [],
     knowledgeId: '3',
     size: '16:9',
@@ -49,6 +50,23 @@ const sampleVideoScenes = [
 ]
 
 export const savedVideoScenes = savedRef('video-scenes', sampleVideoScenes)
+
+// Keep existing user-edited scenes intact. Untouched examples start as drafts to be filled with personal prompts.
+const legacyExamplePrompts = {
+  'scene-beauty-main': ['prompt-demo-1', 'launch-opening'],
+  'scene-family-demo': ['prompt-demo-3', 'daily-vignette'],
+  'scene-brand-opening': ['prompt-demo-2']
+}
+const personalPromptIds = new Set(personalPromptRecords.value.map(({ id }) => id))
+for (const scene of savedVideoScenes.value) {
+  const seed = sampleVideoScenes.find(({ id }) => id === scene.id)
+  const priorIds = legacyExamplePrompts[scene.id]
+  if (seed && priorIds && scene.updatedAt === seed.updatedAt && scene.promptIds?.length
+    && scene.promptIds.every((id, index) => id === priorIds[index])) {
+    scene.promptIds = scene.promptIds.filter((id) => personalPromptIds.has(id))
+    if (!scene.promptIds.length) scene.status = 'draft'
+  }
+}
 
 const sceneDateFormat = new Intl.DateTimeFormat('sv-SE', {
   dateStyle: 'short',

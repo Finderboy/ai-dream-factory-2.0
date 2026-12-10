@@ -285,6 +285,7 @@ import {
   storeAssetFile,
   useAssetFileUrls
 } from '../data/assetStore'
+import { isCreationFileInUse } from '../data/creationWorkspace'
 
 const router = useRouter()
 const route = useRoute()
@@ -544,7 +545,7 @@ async function saveRole() {
     activeTab.value = 'mine'
     resetFilters()
     message.success(isEdit ? '角色已更新' : '角色已创建')
-    if (oldBlobId && blobId !== oldBlobId) {
+    if (oldBlobId && blobId !== oldBlobId && !isCreationFileInUse(oldBlobId)) {
       removeAssetFile(oldBlobId).catch(() => undefined)
     }
   } catch {
@@ -557,7 +558,7 @@ async function saveRole() {
 async function deleteRole(role) {
   if (!role) return
   try {
-    if (role.blobId) await removeAssetFile(role.blobId)
+    if (role.blobId && !isCreationFileInUse(role.blobId)) await removeAssetFile(role.blobId)
     customAssetRoles.value = customAssetRoles.value.filter((item) => item.id !== role.id)
     selectedRoleId.value = null
     message.success('角色已删除')
