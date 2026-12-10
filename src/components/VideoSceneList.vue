@@ -53,7 +53,15 @@
         <time v-else-if="column.key === 'createdAt'" class="scene-list-time" :datetime="record.createdAt?.replace(' ', 'T')">
           {{ record.createdAt || '—' }}
         </time>
-        <span v-else-if="column.key === 'status'" class="scene-status" :class="record.status">{{ statusTitle(record.status) }}</span>
+        <div v-else-if="column.key === 'status'" class="scene-status-control">
+          <a-switch
+            size="small"
+            :checked="record.status === 'active'"
+            :aria-label="'启用场景 ' + record.name"
+            @change="checked => emit('toggle-status', record.id, checked)"
+          />
+          <span class="scene-status" :class="record.status">{{ statusTitle(record.status) }}</span>
+        </div>
         <div v-else-if="column.key === 'actions'" class="scene-list-actions">
           <a-button type="link" size="small" class="scene-edit-button" @click="emit('edit', record.id)">
             <template #icon><EditOutlined aria-hidden="true" /></template>
@@ -100,22 +108,19 @@ import {
   AppstoreOutlined, CopyOutlined, DeleteOutlined, EditOutlined,
   EllipsisOutlined, SearchOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
+import { videoSceneStatusOptions } from '../data/sceneWorkspace'
 
 const props = defineProps({
   scenes: { type: Array, required: true }
 })
-const emit = defineEmits(['edit', 'duplicate', 'remove', 'use', 'create'])
+const emit = defineEmits(['edit', 'duplicate', 'remove', 'use', 'create', 'toggle-status'])
 
 const search = ref('')
 const status = ref('all')
 const page = ref(1)
 const pageSize = 8
-const statuses = { active: '已启用', draft: '草稿' }
-const statusOptions = [
-  { value: 'all', label: '全部状态' },
-  ...Object.entries(statuses).map(([value, label]) => ({ value, label }))
-]
-const statusTitle = (value) => statuses[value] || statuses.draft
+const statusOptions = [{ value: 'all', label: '全部状态' }, ...videoSceneStatusOptions]
+const statusTitle = (value) => videoSceneStatusOptions.find((option) => option.value === value)?.label ?? '草稿'
 const compareCreatedAt = (a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
 
 const filteredScenes = computed(() => {
@@ -139,7 +144,7 @@ const columns = [
     title: '创建时间', key: 'createdAt', width: 154, responsive: ['lg'], defaultSortOrder: 'descend',
     sorter: compareCreatedAt
   },
-  { title: '状态', key: 'status', width: 85, responsive: ['md'] },
+  { title: '状态', key: 'status', width: 132, responsive: ['md'] },
   { title: '操作', key: 'actions', width: 112 }
 ]
 
@@ -207,6 +212,9 @@ function confirmRemoval(record) {
 .scene-list-time { color: #6b637e; }
 .scene-status { display: inline-flex; padding: 2px 7px; border-radius: 6px; background: #fff2df; color: #8c551f; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .scene-status.active { background: #e8f8ee; color: #237349; }
+.scene-status.inactive { background: #efedf2; color: #64606d; }
+.scene-status-control { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.scene-status-control :deep(.ant-switch) { flex-shrink: 0; }
 .scene-counts-compact, .scene-status-compact { display: none; }
 .scene-list-actions { gap: 2px; white-space: nowrap; }
 .scene-list-actions .scene-edit-button { color: var(--primary-deep); font-size: 12px; }

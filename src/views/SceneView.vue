@@ -113,7 +113,7 @@
               </div>
               <div>
                 <label for="video-scene-status">保存状态</label>
-                <a-select id="video-scene-status" v-model:value="draft.status" :options="statusOptions" />
+                <a-select id="video-scene-status" v-model:value="draft.status" :options="videoSceneStatusOptions" />
               </div>
             </div>
 
@@ -190,6 +190,7 @@
           @duplicate="duplicateScene"
           @remove="removeScene"
           @use="useScene"
+          @toggle-status="toggleSceneStatus"
           @create="startNewScene"
         />
       </a-tab-pane>
@@ -232,7 +233,7 @@ import { builtInPromptTemplates, promptCategoryLabel } from '../data/promptCatal
 import {
   isExamplePromptId, personalPromptRecords, promptMatchesKnowledge, savePromptEntry, savedPromptRecords, savedPromptTemplates
 } from '../data/promptWorkspace'
-import { savedVideoScenes, sceneTimestamp } from '../data/sceneWorkspace'
+import { savedVideoScenes, sceneTimestamp, videoSceneStatusOptions } from '../data/sceneWorkspace'
 
 const route = useRoute()
 const router = useRouter()
@@ -248,7 +249,6 @@ const sizeOptions = [
   { value: '16:9', label: '16:9 横屏', resolution: '1920 × 1080' },
   { value: '1:1', label: '1:1 方形', resolution: '1080 × 1080' }
 ]
-const statusOptions = [{ value: 'active', label: '已启用' }, { value: 'draft', label: '草稿' }]
 const noKnowledgeChoice = '__no_knowledge__'
 
 function readSession(key) {
@@ -682,6 +682,27 @@ function removeScene(id) {
   savedVideoScenes.value = savedVideoScenes.value.filter((item) => item.id !== id)
   if (draft.value.id === id) loadDraft()
   message.success('场景已删除')
+}
+
+function toggleSceneStatus(id, enabled) {
+  const scene = savedVideoScenes.value.find((item) => item.id === id)
+  if (!scene || enabled === (scene.status === 'active')) return
+
+  if (enabled) {
+    const { issues } = inspectCreationScene(id, { requireActive: false })
+    if (issues.length) {
+      message.warning(issues[0])
+      return
+    }
+  }
+
+  const updated = { ...scene, status: enabled ? 'active' : 'inactive', updatedAt: sceneTimestamp() }
+  savedVideoScenes.value = savedVideoScenes.value.map((item) => item.id === id ? updated : item)
+  if (draft.value.id === id) {
+    draft.value.status = updated.status
+    baseline.value = JSON.stringify(copyDraft(updated))
+  }
+  message.success(enabled ? '场景已启用' : '场景已停用')
 }
 
 function useScene(id) {

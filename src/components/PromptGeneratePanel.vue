@@ -189,15 +189,24 @@
           <ul class="batch-result-list" aria-label="本批提示词">
             <li v-for="draft in batchDrafts" :key="draft.id" class="batch-result-item">
               <a-checkbox
-                :checked="selectedDraftIds.includes(draft.id) && !savedBatchIds.has(draft.id)"
-                :disabled="savedBatchIds.has(draft.id)"
+                :checked="selectedDraftIds.includes(draft.id) && !savedBatchPrompts.has(draft.id)"
+                :disabled="savedBatchPrompts.has(draft.id)"
                 :aria-label="'选择' + draft.title"
                 @change="selectBatchDraft(draft.id, $event.target.checked)"
               />
               <details class="batch-draft-preview">
-                <summary><span>{{ draft.title }}</span><a-tag v-if="savedBatchIds.has(draft.id)" color="success">已保存</a-tag></summary>
+                <summary><span>{{ draft.title }}</span><a-tag v-if="savedBatchPrompts.has(draft.id)" color="success">已保存</a-tag></summary>
                 <div class="batch-draft-body">{{ draft.body }}</div>
               </details>
+              <a-button
+                type="link"
+                size="small"
+                class="batch-edit-button"
+                :aria-label="'编辑提示词 ' + draft.title"
+                @click="openBatchEdit(draft)"
+              >
+                <EditOutlined aria-hidden="true" /> 编辑
+              </a-button>
             </li>
           </ul>
           <div class="batch-result-bar batch-save-actions">
@@ -264,6 +273,24 @@
         <FileTextOutlined aria-hidden="true" /> 保存后可在「我的提示词」中继续使用
       </footer>
     </section>
+
+    <a-modal
+      :open="Boolean(batchEdit)"
+      title="编辑提示词"
+      :width="720"
+      :ok-text="savedBatchPrompts.has(batchEdit?.id) ? '保存修改' : '应用修改'"
+      :ok-button-props="{ disabled: !canApplyBatchEdit }"
+      cancel-text="取消"
+      @ok="applyBatchEdit"
+      @cancel="batchEdit = null"
+    >
+      <div v-if="batchEdit" class="batch-edit-fields">
+        <label for="batch-edit-title">提示词标题</label>
+        <a-input id="batch-edit-title" v-model:value="batchEdit.title" />
+        <label for="batch-edit-body">提示词正文</label>
+        <a-textarea id="batch-edit-body" v-model:value="batchEdit.body" :rows="12" />
+      </div>
+    </a-modal>
 
     <a-modal :open="guideOpen" title="先聊聊需求" :width="480" :footer="null" @cancel="closeGuide">
       <div class="prompt-guide">
@@ -359,8 +386,10 @@ const resultIsSaved = computed(() => Boolean(resultMeta.value.id && props.savedP
 )))
 const batchDrafts = ref([])
 const selectedDraftIds = ref([])
-const savedBatchIds = computed(() => new Set(props.savedPrompts.map(({ id }) => id)))
-const unsavedBatchDrafts = computed(() => batchDrafts.value.filter(({ id }) => !savedBatchIds.value.has(id)))
+const savedBatchPrompts = computed(() => new Map(props.savedPrompts.map((prompt) => [prompt.id, prompt])))
+const batchEdit = ref(null)
+const canApplyBatchEdit = computed(() => Boolean(batchEdit.value?.title.trim() && batchEdit.value?.body.trim()))
+const unsavedBatchDrafts = computed(() => batchDrafts.value.filter(({ id }) => !savedBatchPrompts.value.has(id)))
 const selectedBatchDrafts = computed(() => unsavedBatchDrafts.value.filter(({ id }) => selectedDraftIds.value.includes(id)))
 const allBatchDraftsSelected = computed(() => unsavedBatchDrafts.value.length > 0
   && unsavedBatchDrafts.value.length === selectedBatchDrafts.value.length)
@@ -390,6 +419,25 @@ function selectAllBatch(checked) {
 
 function selectBatchDraft(id, checked) {
   selectedDraftIds.value = checked ? [...selectedDraftIds.value, id] : selectedDraftIds.value.filter((value) => value !== id)
+}
+
+function openBatchEdit(draft) {
+  const { id, title, body } = savedBatchPrompts.value.get(draft.id) || draft
+  batchEdit.value = { id, title, body }
+}
+
+function applyBatchEdit() {
+  if (!canApplyBatchEdit.value) return
+  const { id, title, body } = batchEdit.value
+  const draft = batchDrafts.value.find((entry) => entry.id === id)
+  if (!draft) return
+
+  const saved = savedBatchPrompts.value.get(id)
+  const edited = { ...(saved || draft), title: title.trim(), body: body.trim() }
+  batchDrafts.value = batchDrafts.value.map((entry) => entry.id === id ? edited : entry)
+  batchEdit.value = null
+  if (saved) emit('save', edited)
+  else message.success('已更新本条提示词')
 }
 
 function matchTemplate(text, preferredCategory) {
@@ -807,6 +855,7 @@ onBeforeUnmount(() => {
 .generate-form :deep(.ant-input),
 .generate-form :deep(.ant-select-selector),
 .result-editor :deep(.ant-input),
+.batch-edit-fields :deep(.ant-input),
 .prompt-guide :deep(.ant-input) {
   border-color: #dddceb;
   border-radius: 8px;
@@ -990,7 +1039,7 @@ onBeforeUnmount(() => {
 .batch-result-list { list-style: none; display: grid; gap: 7px; margin: 0; padding: 0 2px; max-height: 476px; overflow-y: auto; }
 .batch-result-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 9px;
   padding: 8px 11px;
@@ -999,6 +1048,10 @@ onBeforeUnmount(() => {
 }
 .batch-result-item:has(.batch-draft-preview[open]) { border-color: #ded4fa; background: #fdfbff; }
 .batch-result-item :deep(.ant-checkbox-wrapper) { margin-top: 3px; }
+.batch-edit-button { padding-inline: 3px; color: #6144c7; font-size: 12px; }
+.batch-edit-fields { display: grid; gap: 8px; }
+.batch-edit-fields label { color: #343047; font-size: 13px; font-weight: 650; }
+.batch-edit-fields :deep(textarea.ant-input) { line-height: 1.65; }
 .batch-draft-preview { min-width: 0; }
 .batch-draft-preview summary { padding: 3px 0; color: #413457; cursor: pointer; font-size: 13px; font-weight: 580; }
 .batch-draft-preview summary::marker { color: #8063d9; }

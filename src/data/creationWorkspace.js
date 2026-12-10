@@ -31,14 +31,14 @@ function describeKnowledge(group) {
   return { id, name, shortName, introduction, sellingPoints, productKeywords, updatedAt }
 }
 
-export function inspectCreationScene(sceneId) {
+export function inspectCreationScene(sceneId, { requireActive = true } = {}) {
   const scene = savedVideoScenes.value.find(({ id }) => id === sceneId)
   const issues = []
   if (!scene) {
     issues.push(sceneId ? '该场景已删除，请重新选择场景。' : '请选择一个已启用的场景。')
     return { scene, images: [], roles: [], prompts: [], knowledge: null, issues }
   }
-  if (scene.status !== 'active') issues.push('该场景尚未启用，请在场景列表中启用后再提交。')
+  if (requireActive && scene.status !== 'active') issues.push('请在场景列表启用该场景后再提交。')
 
   const imageOptions = [
     ...assetMaterials.value.filter(({ type }) => type === 'image').map((asset) => describeMedia(asset, asset.src)),

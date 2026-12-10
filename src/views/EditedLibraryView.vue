@@ -1,29 +1,22 @@
 <template>
   <div class="page">
     <PageHeader title="剪辑视频集" tag="成片输出" tag-color="#ff7a9c"
-      desc="分类存储轨道剪辑后的视频。由「AI 视频二次创作」生成的成片自动归入此处。" />
+      desc="查看轨道剪辑后的成片，可播放、发布或继续剪辑。" />
 
     <div class="hero-card">
       <div class="hero-left">
         <div class="hero-icon"><ScissorOutlined /></div>
         <div>
           <div class="hero-title">轨道剪辑成片库</div>
-          <div class="hero-desc">共 {{ editedVideos.length }} 条精剪视频 · 支持按分类存放与二次编辑</div>
+          <div class="hero-desc">共 {{ editedVideos.length }} 条精剪视频</div>
         </div>
       </div>
       <a-button type="primary" @click="$router.push('/recreate')"><ScissorOutlined /> 去二次创作</a-button>
     </div>
 
     <div class="library-card">
-      <div class="cat-bar">
-        <div class="cat-tabs">
-          <button v-for="c in cats" :key="c" class="cat-btn" :class="{ active: activeCat === c }" @click="activeCat = c">{{ c }}</button>
-        </div>
-        <a-button @click="message.info('演示：新建分类')"><PlusOutlined /> 新建分类</a-button>
-      </div>
-
       <div class="video-grid">
-        <div v-for="v in filtered" :key="v.id" class="video-card">
+        <div v-for="v in editedVideos" :key="v.id" class="video-card">
           <VideoCover :cover="v.cover" :emoji="v.emoji" :duration="v.duration" @click="openVideo(v)" />
           <div class="card-body">
             <div class="vb-title">{{ v.title }}</div>
@@ -59,16 +52,12 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { message } from 'ant-design-vue'
-import { ScissorOutlined, PlusOutlined, CodeSandboxOutlined } from '@ant-design/icons-vue'
+import { ref } from 'vue'
+import { ScissorOutlined, CodeSandboxOutlined } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
 import VideoCover from '../components/VideoCover.vue'
 import { editedVideos } from '../data/mock'
 
-const cats = ['全部', '美妆产品', '品牌宣传']
-const activeCat = ref('全部')
-const filtered = computed(() => activeCat.value === '全部' ? editedVideos : editedVideos.filter((v) => v.cat === activeCat.value))
 const playVisible = ref(false)
 const playVideo = ref(null)
 const openVideo = (v) => { playVideo.value = v; playVisible.value = true }
@@ -83,10 +72,6 @@ const openVideo = (v) => { playVideo.value = v; playVisible.value = true }
 .hero-desc { font-size: 12px; opacity: 0.9; margin-top: 4px; }
 .hero-card :deep(.ant-btn-primary) { background: #fff; color: #ff6b8a; border: 0; }
 .library-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px 24px; }
-.cat-bar { display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-.cat-tabs { display: flex; gap: 6px; }
-.cat-btn { border: 0; background: transparent; color: #5a5f72; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
-.cat-btn.active { background: #f3efff; color: var(--primary); font-weight: 600; }
 .video-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .video-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; transition: box-shadow 0.2s, transform 0.2s; }
 .video-card:hover { box-shadow: 0 8px 22px rgba(30,20,80,0.1); transform: translateY(-2px); }

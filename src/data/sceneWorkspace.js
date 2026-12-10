@@ -1,6 +1,12 @@
 import { savedRef } from './assetStore'
 import { personalPromptRecords } from './promptWorkspace'
 
+export const videoSceneStatusOptions = [
+  { value: 'active', label: '已启用' },
+  { value: 'inactive', label: '已停用' },
+  { value: 'draft', label: '草稿' }
+]
+
 const sampleVideoScenes = [
   {
     id: 'scene-beauty-main',
