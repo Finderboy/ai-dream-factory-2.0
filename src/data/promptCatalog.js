@@ -31,6 +31,28 @@ export const promptCategories = [
   }
 ]
 
+const categoriesByValue = new Map(promptCategories.flatMap((category) => [
+  [category.id, category],
+  [category.label, category]
+]))
+const legacyCategoryIds = new Map([
+  ['口播带货', 'speech'],
+  ['知识科普', 'speech'],
+  ['剧情短片', 'drama'],
+  ['品牌宣传', 'industry'],
+  ['自定义', 'custom'],
+  ['自定义提示词', 'custom']
+])
+
+export function findPromptCategory(value) {
+  const key = typeof value === 'string' ? value.trim() : ''
+  return categoriesByValue.get(key) ?? categoriesByValue.get(legacyCategoryIds.get(key))
+}
+
+export function promptCategoryLabel(value) {
+  return (findPromptCategory(value) ?? categoriesByValue.get('custom')).label
+}
+
 export const builtInPromptTemplates = [
   {
     id: 'factory-process',

@@ -212,8 +212,8 @@ import {
   readSavedAsset,
   useAssetFileUrls
 } from '../data/assetStore'
-import { promptTemplates, scenePresets } from '../data/mock'
-import { builtInPromptTemplates, promptCategories } from '../data/promptCatalog'
+import { scenePresets } from '../data/mock'
+import { builtInPromptTemplates, promptCategoryLabel } from '../data/promptCatalog'
 import { savedPromptRecords, savedPromptTemplates } from '../data/promptWorkspace'
 import { savedVideoScenes, sceneTimestamp } from '../data/sceneWorkspace'
 
@@ -304,8 +304,7 @@ const roleAssets = computed(() => [...publicAssetRoles, ...customAssetRoles.valu
 const fileImages = useAssetFileUrls(imageAssets)
 const fileRoles = useAssetFileUrls(roleAssets)
 
-const presetPromptInfo = new Map(promptTemplates.map((entry) => [entry.title, entry]))
-const promptKindLabels = new Map(promptCategories.map(({ id, label }) => [id, label]))
+const savedPromptIds = computed(() => new Set(savedPromptRecords.value.map(({ id }) => id)))
 const promptSourceAssets = computed(() => [
   ...draft.value.customPrompts.map((entry) => ({ ...entry, editable: true })),
   ...savedPromptRecords.value,
@@ -342,8 +341,9 @@ const availableAssets = computed(() => ({
   prompts: promptSourceAssets.value.map((item) => ({
     id: item.id,
     title: item.title,
-    category: presetPromptInfo.get(item.title)?.cat || promptKindLabels.get(item.category) || '自定义',
+    category: promptCategoryLabel(item.category),
     description: item.description || item.body,
+    savedPrompt: savedPromptIds.value.has(item.id),
     editable: item.editable
   }))
 }))

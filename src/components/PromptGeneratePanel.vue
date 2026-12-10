@@ -3,12 +3,15 @@
     <section class="prompt-panel generate-input" aria-labelledby="generate-input-title">
       <header class="prompt-panel-header">
         <div class="panel-title">
-          <span class="panel-icon"><EditOutlined /></span>
+          <span class="panel-icon"><ThunderboltOutlined aria-hidden="true" /></span>
           <div>
-            <h2 id="generate-input-title">创作输入</h2>
+            <h2 id="generate-input-title">AI 生成</h2>
             <p>描述视频需求，再选择适合的模板。</p>
           </div>
         </div>
+        <a-button size="small" @click="emit('manual')">
+          <PlusOutlined aria-hidden="true" /> 手动新增
+        </a-button>
       </header>
 
       <div class="prompt-panel-body generate-form">
@@ -224,7 +227,7 @@ import { message } from 'ant-design-vue'
 import {
   AppstoreOutlined, ArrowRightOutlined, ArrowUpOutlined, BuildOutlined, CheckCircleFilled,
   CopyOutlined, DownOutlined, EditOutlined, FileTextOutlined, LoadingOutlined, MessageOutlined,
-  PlaySquareOutlined, ReloadOutlined, SaveOutlined, SwapOutlined, ThunderboltOutlined, VideoCameraOutlined
+  PlaySquareOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SwapOutlined, ThunderboltOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import { assetKnowledgeGroups, createAssetId, readSavedAsset } from '../data/assetStore'
 import { generationExamples as ideas, promptCategories } from '../data/promptCatalog.js'
@@ -234,7 +237,7 @@ const props = defineProps({
   remaining: { type: Number, default: 30 },
   seed: { type: Object, default: null }
 })
-const emit = defineEmits(['complete', 'save', 'use', 'reverse'])
+const emit = defineEmits(['complete', 'save', 'use', 'reverse', 'manual'])
 
 const maxBriefLength = 6000
 const groupIcons = {
@@ -575,16 +578,6 @@ watch(() => props.seed, (seed) => {
   briefError.value = ''
   refinement.value = ''
   showRefinement.value = false
-  if (seed.reset) {
-    brief.value = ''
-    result.value = ''
-    resultMeta.value = {}
-    knowledgeId.value = ''
-    preference.value = 'faithful'
-    selectedTemplateId.value = ''
-    expandedGroupId.value = ''
-    return
-  }
   const template = props.templates.find((item) => item.id === seed.templateId)
   if (template) selectTemplate(template)
   if (seed.templateId && !seed.id && !seed.body) {

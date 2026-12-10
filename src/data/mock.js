@@ -16,19 +16,10 @@ export const quickEntries = [
   { key: 'publish', title: '发布任务', desc: '多账号矩阵一键发布', icon: 'rocket', route: '/publish', color: '#4fc3a1' }
 ]
 
-export const promptTemplates = [
-  { id: 1, cat: '口播带货', title: '产品卖点 30 秒口播', tag: '带货', uses: 1280 },
-  { id: 2, cat: '口播带货', title: '新品发布开场白', tag: '新品', uses: 864 },
-  { id: 3, cat: '知识科普', title: '行业干货一分钟讲解', tag: '科普', uses: 2310 },
-  { id: 4, cat: '知识科普', title: '常见问题解答', tag: '问答', uses: 976 },
-  { id: 5, cat: '剧情短片', title: '反转剧情开场', tag: '剧情', uses: 512 },
-  { id: 6, cat: '剧情短片', title: '情感对白片段', tag: '情感', uses: 438 }
-]
-
 export const myPrompts = [
-  { id: 1, title: '美妆产品种草口播', cat: '口播带货', updated: '2026-12-08 10:24' },
-  { id: 2, title: '企业宣传开场', cat: '品牌宣传', updated: '2026-12-07 16:02' },
-  { id: 3, title: '母婴用品场景脚本', cat: '剧情短片', updated: '2026-12-06 09:41' }
+  { id: 1, title: '美妆产品种草口播', category: 'speech', updated: '2026-12-08 10:24' },
+  { id: 2, title: '企业宣传开场', category: 'industry', updated: '2026-12-07 16:02' },
+  { id: 3, title: '母婴用品场景脚本', category: 'drama', updated: '2026-12-06 09:41' }
 ]
 
 export const roles = [

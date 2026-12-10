@@ -15,16 +15,22 @@
     </header>
 
     <div class="picker-tools">
-      <a-input
-        v-model:value="keyword"
-        allow-clear
-        class="picker-search"
-        :placeholder="'搜索' + step.asset + '…'"
-        :aria-label="'搜索' + step.asset"
-        @keydown.esc="keyword = ''"
-      >
-        <template #prefix><SearchOutlined aria-hidden="true" /></template>
-      </a-input>
+      <div class="picker-find">
+        <a-button v-if="kind === 'prompts'" size="small" class="mine-filter" :aria-pressed="onlyMine" @click="onlyMine = !onlyMine">
+          <template #icon><FolderOpenOutlined aria-hidden="true" /></template>
+          我的提示词
+        </a-button>
+        <a-input
+          v-model:value="keyword"
+          allow-clear
+          class="picker-search"
+          :placeholder="'搜索' + step.asset + '…'"
+          :aria-label="'搜索' + step.asset"
+          @keydown.esc="keyword = ''"
+        >
+          <template #prefix><SearchOutlined aria-hidden="true" /></template>
+        </a-input>
+      </div>
       <div class="picker-actions">
         <a-button size="small" :disabled="!visibleItems.length || pageFullySelected" @click="$emit('select-page', visibleIds)">
           全选本页
@@ -103,8 +109,9 @@
 
       <div v-else class="picker-empty">
         <span class="empty-icon" aria-hidden="true"><component :is="step.icon" /></span>
-        <h3>{{ filtersApplied ? '未找到匹配的' + step.asset : '暂无可选' + step.asset }}</h3>
-        <a-button v-if="filtersApplied" size="small" @click="resetFilters">清除筛选</a-button>
+        <h3>{{ emptyTitle }}</h3>
+        <a-button v-if="filtersApplied" size="small" @click="resetFilters">{{ onlyMine ? '清除搜索与分类' : '清除筛选' }}</a-button>
+        <a-button v-else-if="onlyMine" size="small" @click="onlyMine = false">查看全部提示词</a-button>
         <a-button v-else-if="kind === 'prompts'" size="small" @click="$emit('add-prompt')">粘贴提示词</a-button>
       </div>
     </div>
@@ -142,6 +149,7 @@ import {
   CheckOutlined,
   EditOutlined,
   FileTextOutlined,
+  FolderOpenOutlined,
   LeftOutlined,
   PictureOutlined,
   PlusOutlined,
@@ -150,6 +158,7 @@ import {
   SearchOutlined,
   UserOutlined
 } from '@ant-design/icons-vue'
+import { promptCategories } from '../data/promptCatalog'
 
 const props = defineProps({
   kind: { type: String, required: true, validator: (kind) => ['images', 'roles', 'prompts'].includes(kind) },
@@ -188,16 +197,25 @@ const steps = {
 
 const keyword = ref('')
 const activeCategory = ref('')
+const onlyMine = ref(false)
 const pageNumber = ref(1)
 const failedImages = reactive(new Set())
 const step = computed(() => steps[props.kind])
 const headingId = computed(() => 'scene-picker-' + props.kind + '-title')
 const selectedSet = computed(() => new Set(props.selectedIds))
-const categories = computed(() => [...new Set(props.items.map(({ category }) => category).filter(Boolean))])
+const categories = computed(() => props.kind === 'prompts'
+  ? promptCategories.map(({ label }) => label)
+  : [...new Set(props.items.map(({ category }) => category).filter(Boolean))]
+)
 const filtersApplied = computed(() => Boolean(keyword.value.trim() || activeCategory.value))
+const emptyTitle = computed(() => {
+  if (filtersApplied.value) return '未找到匹配的' + step.value.asset
+  return onlyMine.value ? '还没有已保存的提示词' : '暂无可选' + step.value.asset
+})
 const filteredItems = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
   return props.items.filter((item) =>
+    (!onlyMine.value || item.savedPrompt) &&
     (!activeCategory.value || item.category === activeCategory.value) &&
     (!query || [item.title, item.description, item.category, item.meta].some((value) =>
       typeof value === 'string' && value.toLocaleLowerCase().includes(query)
@@ -214,12 +232,15 @@ const pageFullySelected = computed(() =>
   visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedSet.value.has(id))
 )
 
-watch([keyword, activeCategory], () => { pageNumber.value = 1 })
+watch([keyword, activeCategory, onlyMine], () => { pageNumber.value = 1 })
 watch(maxPage, (maximum) => { if (pageNumber.value > maximum) pageNumber.value = maximum })
 watch(categories, (available) => {
   if (activeCategory.value && !available.includes(activeCategory.value)) activeCategory.value = ''
 })
-watch(() => props.kind, resetFilters)
+watch(() => props.kind, () => {
+  onlyMine.value = false
+  resetFilters()
+})
 
 function resetFilters() {
   keyword.value = ''
@@ -313,8 +334,11 @@ function resetFilters() {
   padding-top: 14px;
 }
 
-.picker-search { width: min(100%, 210px); }
+.picker-find { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.picker-search { width: 210px; max-width: 100%; }
 .picker-search :deep(.ant-input-prefix) { margin-inline-end: 6px; color: #77718b; }
+.picker-find .mine-filter { height: 29px; border-color: #ded3fa; color: #6541bd; font-size: 12px; }
+.picker-find .mine-filter[aria-pressed='true'] { border-color: #c4adfa; background: #f1ebff; font-weight: 650; }
 
 .picker-actions,
 .picker-filters,
