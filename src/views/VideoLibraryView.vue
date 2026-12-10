@@ -10,16 +10,21 @@
           {{ kind.label }} <span class="kind-count" aria-hidden="true">{{ kindCounts[kind.key] }}</span>
         </template>
         <div v-if="kind.key === activeKind" class="library-card">
-          <div class="cat-bar">
-            <div v-if="kind.key === 'video'" class="cat-tabs" role="group" aria-label="作品分类">
-              <button v-for="category in visibleCategories" :key="category" type="button" class="cat-btn" :class="{ active: activeCategory === category }" :aria-pressed="activeCategory === category" @click="activeCategory = category">
-                {{ category }}<span class="cat-num">{{ category === '全部' ? kindVideos.length : (categoryCounts[category] || 0) }}</span>
-              </button>
+          <div class="library-toolbar">
+            <div v-if="kind.key === 'video'" class="plan-filter-field">
+              <label for="video-creation-plan">创作计划</label>
+              <a-select
+                id="video-creation-plan"
+                v-model:value="activePlan"
+                class="plan-filter"
+                :options="planOptions"
+                option-filter-prop="label"
+                show-search
+              />
             </div>
             <h2 v-else class="drama-library-title">漫剧作品</h2>
-            <div class="cat-right">
+            <div class="library-toolbar-actions">
               <a-input-search v-model:value="keywords[kind.key]" class="video-search" :placeholder="kind.searchLabel" :aria-label="kind.searchLabel" allow-clear />
-              <a-button v-if="kind.key === 'video'" @click="newCatVisible = true"><PlusOutlined /> 新建分类</a-button>
               <a-dropdown>
                 <a-button type="primary">批量发布 <DownOutlined /></a-button>
                 <template #overlay>
@@ -46,7 +51,7 @@
               <div class="card-body">
                 <div class="vb-title">{{ v.title }}</div>
                 <div class="vb-meta">
-                  <a-tag v-if="kind.key === 'video'" class="vb-cat">{{ v.cat }}</a-tag>
+                  <a-tag v-if="kind.key === 'video'" class="vb-plan" :title="videoPlanName(v)">{{ videoPlanName(v) }}</a-tag>
                   <span v-else class="vb-date">全剧 {{ v.duration }}</span>
                   <span class="vb-date">{{ v.date }}</span>
                 </div>
@@ -58,7 +63,6 @@
                     <template #overlay>
                       <a-menu>
                         <a-menu-item @click="message.info('演示：重命名')">重命名</a-menu-item>
-                        <a-menu-item v-if="kind.key === 'video'" @click="message.info('演示：移动分类')">移动分类</a-menu-item>
                         <a-menu-item @click="$router.push('/recreate')">二次创作</a-menu-item>
                         <a-menu-divider />
                         <a-menu-item @click="removeVideo(v.id)">删除</a-menu-item>
@@ -97,7 +101,7 @@
         </div>
         <div v-else class="player-info">
           <div><strong>{{ playVideo?.title }}</strong> · {{ playVideo?.quality }} · {{ playVideo?.duration }}</div>
-          <div class="pi-sub">{{ playVideo?.cat }} · 生成于 {{ playVideo?.date }}</div>
+          <div class="pi-sub">{{ videoPlanName(playVideo) }} · 生成于 {{ playVideo?.date }}</div>
         </div>
       </div>
       <section v-if="playIsDrama" class="chapters" aria-labelledby="work-episodes-title">
@@ -109,11 +113,6 @@
           </button>
         </div>
       </section>
-    </a-modal>
-
-    <!-- 新建分类 -->
-    <a-modal v-model:open="newCatVisible" title="新建分类" ok-text="创建" cancel-text="取消" @ok="createCat">
-      <a-input v-model:value="newCatName" placeholder="输入分类名称" @press-enter="createCat" />
     </a-modal>
   </div>
 </template>
@@ -127,13 +126,12 @@ import {
   DownOutlined,
   EllipsisOutlined,
   PlaySquareOutlined,
-  PlusOutlined,
   VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
 import VideoCover from '../components/VideoCover.vue'
 import { videos as seedVideos } from '../data/mock'
-import { generatedVideos, removeGeneratedVideo } from '../data/creationWorkspace'
+import { creationPlans, generatedVideos, removeGeneratedVideo } from '../data/creationWorkspace'
 
 const router = useRouter()
 const route = useRoute()
@@ -153,8 +151,26 @@ function episodeCount(video) {
   return video.episodeTitles?.length || video.chapters || 1
 }
 
-const videoCategories = ref([...new Set(seedVideos.filter((video) => videoKind(video) === 'video').map(({ cat }) => cat))])
-const activeCategory = ref('全部')
+const allPlans = '__all__'
+const unassignedPlan = '__unassigned__'
+const unassignedPlanLabel = '未关联创作计划'
+const activePlan = ref(allPlans)
+const planNamesById = computed(() => new Map(creationPlans.value.map(({ id, name }) => [String(id), name])))
+const planOptions = computed(() => [
+  { value: allPlans, label: '全部创作计划' },
+  ...Array.from(planNamesById.value, ([value, label]) => ({ value, label })),
+  { value: unassignedPlan, label: unassignedPlanLabel }
+])
+
+function videoPlanId(video) {
+  const planId = String(video?.planId ?? '')
+  return planNamesById.value.has(planId) ? planId : unassignedPlan
+}
+
+function videoPlanName(video) {
+  return planNamesById.value.get(videoPlanId(video)) ?? unassignedPlanLabel
+}
+
 const keywords = reactive({ video: '', drama: '' })
 const focusedVideo = computed(() => typeof route.query.focus === 'string'
   ? videos.value.find(({ id }) => String(id) === route.query.focus)
@@ -164,24 +180,15 @@ const activeKind = computed(() => focusedVideo.value
   ? videoKind(focusedVideo.value)
   : route.query.tab === 'drama' ? 'drama' : 'video'
 )
-const visibleCategories = computed(() => ['全部', ...new Set([
-  ...videoCategories.value,
-  ...generatedVideos.value.map(({ cat }) => cat)
-])])
 const kindVideos = computed(() => videos.value.filter((video) => videoKind(video) === activeKind.value))
 const kindCounts = computed(() => Object.fromEntries(videoKinds.map(({ key }) => [
   key, videos.value.filter((video) => videoKind(video) === key).length
 ])))
-const categoryCounts = computed(() => {
-  const counts = Object.create(null)
-  for (const { cat } of kindVideos.value) counts[cat] = (counts[cat] || 0) + 1
-  return counts
-})
 const selected = ref([])
 const filteredVideos = computed(() => {
   const search = keywords[activeKind.value].trim().toLowerCase()
   return kindVideos.value.filter((video) =>
-    (activeKind.value === 'drama' || activeCategory.value === '全部' || video.cat === activeCategory.value)
+    (activeKind.value === 'drama' || activePlan.value === allPlans || videoPlanId(video) === activePlan.value)
     && video.title.toLowerCase().includes(search)
   )
 })
@@ -191,6 +198,10 @@ function switchKind(kind) {
 }
 
 watch(activeKind, () => { selected.value = [] })
+watch(activePlan, () => {
+  const visibleIds = new Set(filteredVideos.value.map(({ id }) => id))
+  selected.value = selected.value.filter((id) => visibleIds.has(id))
+})
 
 const toggleSelect = (id) => {
   const i = selected.value.indexOf(id)
@@ -216,20 +227,7 @@ const publish = (v) => { sessionStorage.setItem('dreamfactory_publish_video', v.
 const removeVideo = (id) => {
   if (!removeGeneratedVideo(id)) sampleCatalog.value = sampleCatalog.value.filter((v) => v.id !== id)
   selected.value = selected.value.filter((value) => value !== id)
-  if (!visibleCategories.value.includes(activeCategory.value)) activeCategory.value = '全部'
   message.success('已删除')
-}
-
-const newCatVisible = ref(false)
-const newCatName = ref('')
-const createCat = () => {
-  const name = newCatName.value.trim()
-  if (!name) return message.warning('请输入分类名称')
-  if (visibleCategories.value.includes(name)) return message.warning('已有同名分类')
-  videoCategories.value.push(name)
-  newCatVisible.value = false
-  newCatName.value = ''
-  message.success('分类已创建')
 }
 </script>
 
@@ -240,14 +238,12 @@ const createCat = () => {
 .video-kind-tabs :deep(.ant-tabs-ink-bar) { background: var(--primary); }
 .kind-count { margin-inline-start: 5px; padding: 1px 6px; border-radius: 9px; background: #f1ecf9; color: #685887; font-size: 11px; }
 .library-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px 24px; }
-.cat-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
 .drama-library-title { margin: 0; font-size: 15px; font-weight: 650; }
-.cat-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.cat-btn { max-width: 100%; overflow-wrap: anywhere; border: 1px solid transparent; background: transparent; color: #5a5f72; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
-.cat-btn:hover { background: #faf8ff; }
-.cat-btn.active { background: #f3efff; color: var(--primary); font-weight: 600; }
-.cat-num { font-size: 10px; color: var(--text-sub); margin-left: 5px; background: #fff; border-radius: 8px; padding: 1px 5px; }
-.cat-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.plan-filter-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.plan-filter-field label { flex-shrink: 0; color: var(--text-sub); font-size: 12px; }
+.plan-filter { width: min(100%, 224px); }
+.library-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .video-search { width: min(100%, 200px); }
 .video-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .video-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; transition: box-shadow 0.2s, transform 0.2s; }
@@ -258,9 +254,9 @@ const createCat = () => {
 .vc-check[aria-pressed="true"] { background: var(--primary); }
 .card-body { padding: 10px 12px 12px; }
 .vb-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vb-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-.vb-cat { margin: 0; font-size: 10px; color: var(--primary-deep); background: #f3efff; border-color: #e6ddff; }
-.vb-date { font-size: 10px; color: var(--text-sub); }
+.vb-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.vb-plan { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: var(--primary-deep); background: #f3efff; border-color: #e6ddff; }
+.vb-date { flex-shrink: 0; font-size: 10px; color: var(--text-sub); }
 .vb-actions { display: flex; align-items: center; gap: 0; margin: 6px -8px -6px; }
 .vb-actions .ant-btn { font-size: 12px; padding: 0 8px; }
 .empty { padding: 60px 0; }

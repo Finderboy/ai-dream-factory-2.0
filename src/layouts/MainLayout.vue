@@ -61,9 +61,9 @@
               <span>{{ accountInfo.points.toLocaleString() }}</span>
             </div>
           </a-tooltip>
-          <a-badge dot>
+          <!-- <a-badge dot>
             <a-button type="text" class="icon-btn"><BellOutlined /></a-button>
-          </a-badge>
+          </a-badge> -->
           <a-button type="primary" shape="round" size="small" @click="openLogin">
             登录
           </a-button>

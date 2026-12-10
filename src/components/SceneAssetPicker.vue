@@ -14,6 +14,18 @@
       </span>
     </header>
 
+    <div v-if="kind === 'roles'" class="picker-sources">
+      <div class="role-source-control" role="group" aria-label="角色来源">
+        <button
+          v-for="(source, key) in roleSources"
+          :key="key"
+          type="button"
+          :aria-pressed="roleSource === key"
+          @click="$emit('update:roleSource', key)"
+        >{{ source.label }}</button>
+      </div>
+    </div>
+
     <div v-if="!blocked" class="picker-tools">
       <div class="picker-find">
         <a-input
@@ -149,11 +161,18 @@ const props = defineProps({
   kind: { type: String, required: true, validator: (kind) => ['images', 'roles', 'prompts'].includes(kind) },
   items: { type: Array, default: () => [] },
   selectedIds: { type: Array, default: () => [] },
+  roleSource: { type: String, default: 'public' },
   needsKnowledge: Boolean,
   knowledgeName: { type: String, default: '' }
 })
 
-defineEmits(['toggle', 'select-page', 'clear', 'refresh', 'previous', 'next', 'open-prompts', 'choose-knowledge'])
+defineEmits(['toggle', 'select-page', 'clear', 'refresh', 'previous', 'next', 'open-prompts', 'choose-knowledge', 'update:roleSource'])
+
+const roleSources = {
+  public: { label: '公共角色', empty: '暂无公共角色' },
+  mine: { label: '我的角色', empty: '还没有定制角色' },
+  favorite: { label: '收藏', empty: '还没有收藏角色' }
+}
 
 const steps = {
   images: {
@@ -168,7 +187,7 @@ const steps = {
     title: '选择角色',
     asset: '角色',
     unit: '个',
-    description: '挑选出镜人物，支持组合公共角色和自定义角色。',
+    description: '可从不同来源组合出镜人物。',
     icon: UserOutlined,
     pageSize: 8
   },
@@ -194,20 +213,26 @@ const pickerDescription = computed(() => {
 })
 const headingId = computed(() => 'scene-picker-' + props.kind + '-title')
 const selectedSet = computed(() => new Set(props.selectedIds))
+const sourceItems = computed(() => {
+  if (props.kind !== 'roles') return props.items
+  if (props.roleSource === 'favorite') return props.items.filter(({ favorite }) => favorite)
+  return props.items.filter(({ roleSource }) => roleSource === props.roleSource)
+})
 const categories = computed(() => {
   if (props.kind === 'prompts') return props.items.length ? promptCategories.map(({ label }) => label) : []
-  return [...new Set(props.items.map(({ category }) => category).filter(Boolean))]
+  return [...new Set(sourceItems.value.map(({ category }) => category).filter(Boolean))]
 })
 const filtersApplied = computed(() => Boolean(keyword.value.trim() || activeCategory.value))
 const emptyTitle = computed(() => {
   if (blocked.value) return '请先选择知识库组'
   if (filtersApplied.value) return '未找到匹配的' + step.value.asset
+  if (props.kind === 'roles') return roleSources[props.roleSource].empty
   if (props.kind !== 'prompts') return '暂无可选' + step.value.asset
   return props.knowledgeName ? '该知识库组暂无已保存的提示词' : '暂无未关联知识库的提示词'
 })
 const filteredItems = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
-  return props.items.filter((item) =>
+  return sourceItems.value.filter((item) =>
     (!activeCategory.value || item.category === activeCategory.value) &&
     (!query || [item.title, item.description, item.category, item.meta].some((value) =>
       typeof value === 'string' && value.toLocaleLowerCase().includes(query)
@@ -230,6 +255,9 @@ watch(categories, (available) => {
   if (activeCategory.value && !available.includes(activeCategory.value)) activeCategory.value = ''
 })
 watch(() => props.kind, resetFilters)
+watch(() => props.roleSource, () => {
+  if (props.kind === 'roles') resetFilters()
+})
 
 function resetFilters() {
   keyword.value = ''
@@ -245,6 +273,7 @@ function resetFilters() {
 }
 
 .picker-heading,
+.picker-sources,
 .picker-tools,
 .picker-filters,
 .picker-content,
@@ -313,6 +342,38 @@ function resetFilters() {
 .multi-tag { background: #f1ebff; color: #6541ce; }
 .picked-count { background: #f1eff7; color: #696279; font-variant-numeric: tabular-nums; }
 .picked-count.populated { background: #e9f7f0; color: #167653; }
+
+.picker-sources { padding-top: 14px; }
+
+.role-source-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #ebe7f3;
+  border-radius: 8px;
+  background: #f5f2fa;
+}
+
+.role-source-control button {
+  padding: 4px 13px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #615a73;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.role-source-control button:hover { color: #6541be; }
+.role-source-control button[aria-pressed='true'] {
+  border-color: #e7def7;
+  background: #fff;
+  color: #603ec0;
+  font-weight: 650;
+}
+.role-source-control button:focus-visible { outline: 2px solid #6643d4; }
 
 .picker-tools {
   display: flex;
@@ -538,6 +599,7 @@ function resetFilters() {
 
 @container (max-width: 620px) {
   .picker-heading,
+  .picker-sources,
   .picker-tools,
   .picker-filters,
   .picker-content,

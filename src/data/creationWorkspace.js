@@ -267,6 +267,7 @@ function sampleVideoFor(task) {
     sampleSrc: `${demo}.mp4`,
     sample: true,
     taskId: task.id,
+    planId: task.planId,
     batchId: task.batchId
   }
 }

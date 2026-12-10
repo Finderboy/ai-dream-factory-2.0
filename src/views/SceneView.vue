@@ -57,6 +57,7 @@
             :kind="currentStep.kind"
             :items="availableAssets[currentStep.kind]"
             :selected-ids="availableSelections[currentStep.kind].map(({ id }) => id)"
+            v-model:role-source="roleSource"
             :needs-knowledge="!knowledgeReady"
             :knowledge-name="knowledgeName"
             @toggle="toggleItem(currentStep.kind, $event)"
@@ -220,6 +221,7 @@ import {
   assetMaterials,
   createAssetId,
   customAssetRoles,
+  favoriteAssetRoleIds,
   publicAssetRoles,
   readSavedAsset,
   useAssetFileUrls
@@ -305,6 +307,7 @@ const baseline = ref(JSON.stringify(copyDraft(originalScene)))
 const activeTab = ref('custom')
 const activeStep = ref(Math.max(0, Math.min(steps.length - 1, Number(rememberedDraft?.step) || 0)))
 const currentStep = computed(() => steps[activeStep.value])
+const roleSource = ref('public')
 const sizeHint = computed(() => sizeOptions.find(({ value }) => value === draft.value.size)?.resolution)
 const nameError = ref('')
 const dirty = computed(() => JSON.stringify(draft.value) !== baseline.value)
@@ -327,6 +330,8 @@ watch([draft, activeStep], () => {
 
 const imageAssets = computed(() => assetMaterials.value.filter(({ type }) => type === 'image'))
 const roleAssets = computed(() => [...publicAssetRoles, ...customAssetRoles.value])
+const publicRoleIds = new Set(publicAssetRoles.map(({ id }) => id))
+const favoriteRoleIds = computed(() => new Set(favoriteAssetRoleIds.value))
 const fileImages = useAssetFileUrls(imageAssets)
 const fileRoles = useAssetFileUrls(roleAssets)
 
@@ -357,14 +362,19 @@ const availableAssets = computed(() => ({
       meta: '示例场景'
     }))
   ],
-  roles: roleAssets.value.map((item) => ({
-    id: item.id,
-    title: item.name,
-    category: item.type,
-    image: fileRoles.value[item.blobId] || item.image,
-    background: item.bg,
-    emoji: item.emoji
-  })),
+  roles: roleAssets.value.map((item) => {
+    const isPublic = publicRoleIds.has(item.id)
+    return {
+      id: item.id,
+      title: item.name,
+      category: item.type,
+      image: fileRoles.value[item.blobId] || item.image,
+      background: item.bg,
+      emoji: item.emoji,
+      roleSource: isPublic ? 'public' : 'mine',
+      favorite: isPublic && favoriteRoleIds.value.has(item.id)
+    }
+  }),
   prompts: matchedPrompts.value.map((item) => ({
     id: item.id,
     title: item.title,
@@ -477,7 +487,7 @@ function clearSelections() {
 function refreshStep(kind) {
   const sources = {
     images: [[assetMaterials, 'materials']],
-    roles: [[customAssetRoles, 'roles']],
+    roles: [[customAssetRoles, 'roles'], [favoriteAssetRoleIds, 'favorites']],
     prompts: [[savedPromptRecords, 'prompt-records'], [savedPromptTemplates, 'prompt-templates']]
   }
   for (const [state, key] of sources[kind]) {
@@ -551,6 +561,7 @@ function loadDraft(record) {
   draft.value = copyDraft(record)
   baseline.value = JSON.stringify(draft.value)
   nameError.value = ''
+  roleSource.value = 'public'
   openStep(0)
 }
 
@@ -704,8 +715,10 @@ watch(() => route.query, ({ tab, edit, role, material, knowledge, source, prompt
     selectItems('images', [material])
     openStep(0)
   }
-  if (availableAssets.value.roles.some(({ id }) => id === role)) {
-    selectItems('roles', [role])
+  const transferredRole = availableAssets.value.roles.find(({ id }) => id === role)
+  if (transferredRole) {
+    selectItems('roles', [transferredRole.id])
+    roleSource.value = transferredRole.roleSource
     openStep(1)
   }
   if (source === 'prompt') useTransferredPrompt(prompt)

@@ -123,28 +123,26 @@
             </a-tab-pane>
 
             <a-tab-pane key="knowledge" tab="知识资料">
-              <a-tabs v-model:activeKey="activeTopic" class="knowledge-tabs topic-tabs" :animated="false">
-                <a-tab-pane v-for="field in writingFields" :key="field.key" :tab="field.label">
-                  <div class="knowledge-field">
-                    <div class="writing-label">
-                      <label :for="'knowledge-' + field.key">{{ field.label }}</label>
-                      <button class="ai-button" type="button" @click="openWriter(field)">
-                        <span aria-hidden="true">✦</span> AI 生成
-                      </button>
-                    </div>
-                    <a-textarea
-                      :id="'knowledge-' + field.key"
-                      v-model:value="draft[field.key]"
-                      :placeholder="field.placeholder"
-                      :maxlength="field.max"
-                      :auto-size="{ minRows: 5, maxRows: 12 }"
-                    />
-                    <div class="writing-meta">
-                      <span class="char-count">{{ draft[field.key].length }} / {{ field.max }}</span>
-                    </div>
+              <div class="writing-fields">
+                <div
+                  v-for="field in writingFields"
+                  :key="field.key"
+                  class="knowledge-field"
+                  :class="{ 'writing-field-wide': field.key === 'introduction' }"
+                >
+                  <label :for="'knowledge-' + field.key">{{ field.label }}</label>
+                  <a-textarea
+                    :id="'knowledge-' + field.key"
+                    v-model:value="draft[field.key]"
+                    :placeholder="field.placeholder"
+                    :maxlength="field.max"
+                    :auto-size="{ minRows: 4, maxRows: 12 }"
+                  />
+                  <div class="writing-meta">
+                    <span class="char-count">{{ draft[field.key].length }} / {{ field.max }}</span>
                   </div>
-                </a-tab-pane>
-              </a-tabs>
+                </div>
+              </div>
             </a-tab-pane>
           </a-tabs>
         </div>
@@ -171,43 +169,6 @@
         </a-empty>
       </div>
     </div>
-
-    <a-modal v-model:open="writerOpen" :title="writerField ? 'AI 写作 · ' + writerField.label : 'AI 写作'" :width="560">
-      <div class="writer-settings">
-        <p class="writer-help">根据已有资料生成示例文案，可编辑后应用到当前栏目。</p>
-        <label for="knowledge-writer-tone">文案风格</label>
-        <a-select
-          id="knowledge-writer-tone"
-          v-model:value="writerTone"
-          :options="writerTones"
-        />
-        <label for="knowledge-writer-facts">补充事实 <span>选填</span></label>
-        <a-textarea
-          id="knowledge-writer-facts"
-          v-model:value="writerFacts"
-          :rows="2"
-          :maxlength="320"
-          :placeholder="writerField?.facts"
-        />
-        <a-button class="generate-button" @click="generateWriting">
-          <span aria-hidden="true">✦</span> {{ writerHasGenerated ? '重新生成' : '生成示例文案' }}
-        </a-button>
-        <template v-if="writerHasGenerated">
-          <label for="knowledge-writer-result">生成结果</label>
-          <a-textarea
-            id="knowledge-writer-result"
-            v-model:value="writerResult"
-            :auto-size="{ minRows: 3, maxRows: 8 }"
-            :maxlength="writerField?.max"
-          />
-          <p v-if="writerResult.includes('【')" class="writer-help">请将括号中的示例内容替换为实际资料。</p>
-        </template>
-      </div>
-      <template #footer>
-        <a-button @click="writerOpen = false">取消</a-button>
-        <a-button type="primary" :disabled="!writerResult.trim()" @click="applyWriting">应用到栏目</a-button>
-      </template>
-    </a-modal>
   </div>
 </template>
 
@@ -238,11 +199,11 @@ const basicFields = [
   { key: 'contact', label: '联系人', placeholder: '输入联系人姓名', max: 32 }
 ]
 const writingFields = [
-  { key: 'introduction', label: '企业简介', placeholder: '填写企业主营业务、客户群体或品牌定位', facts: '输入已确认的主营业务、品牌定位或服务对象', max: 2000 },
-  { key: 'qualifications', label: '荣誉资质', placeholder: '填写已取得的奖项、认证或资质', facts: '输入已获得的奖项或认证及颁发机构', example: '【奖项或认证名称】\n颁发机构：【机构名称】\n取得时间：【年月】', max: 2000 },
-  { key: 'sellingPoints', label: '产品卖点', placeholder: '建议每行填写一条卖点，便于在创作时引用', facts: '输入已确认的产品特点或适用场景', max: 2000 },
-  { key: 'afterSales', label: '售后服务', placeholder: '填写服务渠道、保障范围或售后流程', facts: '补充实际使用的联系渠道、服务范围或办理流程', example: '服务渠道：【联系方式或入口】\n服务范围：【适用范围】\n办理流程：【办理步骤】', max: 2000 },
-  { key: 'applications', label: '应用领域', placeholder: '填写适用行业、客户类型与典型使用场景', facts: '补充产品已经适用的行业、客户类型或典型使用场景', example: '适用领域：【行业或客户类型】\n使用场景：【典型使用场景】\n对应产品：【产品或服务】', max: 2000 }
+  { key: 'introduction', label: '企业简介', placeholder: '填写企业主营业务、客户群体或品牌定位', max: 2000 },
+  { key: 'qualifications', label: '荣誉资质', placeholder: '填写已取得的奖项、认证或资质', max: 2000 },
+  { key: 'sellingPoints', label: '产品卖点', placeholder: '建议每行填写一条卖点，便于在创作时引用', max: 2000 },
+  { key: 'afterSales', label: '售后服务', placeholder: '填写服务渠道、保障范围或售后流程', max: 2000 },
+  { key: 'applications', label: '应用领域', placeholder: '填写适用行业、客户类型与典型使用场景', max: 2000 }
 ]
 const productKeywordsLimit = 1000
 const fields = [...basicFields, { key: 'productKeywords' }, ...writingFields]
@@ -253,7 +214,6 @@ const activeId = ref(null)
 const previousGroupId = ref(null)
 const editingNew = ref(false)
 const activeSection = ref('basic')
-const activeTopic = ref(writingFields[0].key)
 const draft = ref(null)
 const errors = ref({})
 const activeGroup = computed(() => assetKnowledgeGroups.value.find((group) => group.id === activeId.value))
@@ -265,17 +225,12 @@ const isDirty = computed(() => Boolean(draft.value && fields.some((field) => (
   draft.value[field.key] !== (activeGroup.value?.[field.key] ?? '')
 ))))
 
-function resetTabs() {
-  activeSection.value = 'basic'
-  activeTopic.value = writingFields[0].key
-}
-
-function loadGroup(group, { keepTabs = false } = {}) {
+function loadGroup(group, { keepSection = false } = {}) {
   activeId.value = group?.id ?? null
   editingNew.value = false
   draft.value = group ? { ...emptyDraft, ...group } : null
   errors.value = {}
-  if (!keepTabs) resetTabs()
+  if (!keepSection) activeSection.value = 'basic'
 }
 
 function canDiscardDraft() {
@@ -305,13 +260,13 @@ async function startGroup() {
   editingNew.value = true
   draft.value = { ...emptyDraft }
   errors.value = {}
-  resetTabs()
+  activeSection.value = 'basic'
 }
 
 async function resetDraft() {
   if (!(await canDiscardDraft())) return
   const previousGroup = assetKnowledgeGroups.value.find((group) => group.id === previousGroupId.value)
-  loadGroup(activeGroup.value ?? previousGroup ?? assetKnowledgeGroups.value[0], { keepTabs: !editingNew.value })
+  loadGroup(activeGroup.value ?? previousGroup ?? assetKnowledgeGroups.value[0], { keepSection: !editingNew.value })
 }
 
 async function saveGroup() {
@@ -353,7 +308,7 @@ async function saveGroup() {
     assetKnowledgeGroups.value = assetKnowledgeGroups.value.map((item) => item.id === group.id ? group : item)
   }
   search.value = ''
-  loadGroup(group, { keepTabs: true })
+  loadGroup(group, { keepSection: true })
   message.success(isNew ? '知识库已创建' : '修改已保存')
 }
 
@@ -400,62 +355,6 @@ watch(() => route.query.focus, (id) => {
   if (group) selectGroup(group)
 })
 onBeforeRouteLeave(canDiscardDraft)
-
-const writerOpen = ref(false)
-const writerField = ref(null)
-const writerTone = ref('business')
-const writerFacts = ref('')
-const writerResult = ref('')
-const writerHasGenerated = ref(false)
-const writerTones = [
-  { value: 'business', label: '专业简洁' },
-  { value: 'spoken', label: '自然口播' }
-]
-
-function openWriter(field) {
-  writerField.value = field
-  writerTone.value = 'business'
-  writerFacts.value = ''
-  writerResult.value = ''
-  writerHasGenerated.value = false
-  writerOpen.value = true
-}
-
-function generateWriting() {
-  const field = writerField.value
-  const current = draft.value[field.key].trim()
-  const facts = writerFacts.value.trim()
-  const company = draft.value.shortName.trim() || '【公司名】'
-  const spoken = writerTone.value === 'spoken'
-
-  if (field.key === 'introduction') {
-    const summary = current || (facts ? company + '致力于提供以下产品与服务' : company + '专注于【主营业务】，为【目标客户】提供【产品或服务】')
-    const segments = [summary, facts].filter(Boolean).map((segment) => segment.replace(/[。！？；.!?;]+$/, ''))
-    writerResult.value = (spoken ? '简单介绍一下' + company + '。' : '') + segments.join('。') + '。'
-  } else if (field.key === 'sellingPoints') {
-    const source = [current, facts].filter(Boolean).join('\n')
-    const points = source
-      ? source.split(/[\n；;。]+/).map((point) => point.trim().replace(/^([•·-]|\d+[.、])\s*/, '')).filter(Boolean)
-      : ['【核心特点】，满足【具体需求】', '适用于【使用场景】，带来【用户价值】']
-    writerResult.value = points.map((point, index) => (
-      spoken ? '第' + (index + 1) + '点，' + point : '• ' + point
-    )).join('\n')
-  } else {
-    const source = [current, facts].filter(Boolean)
-    const label = source.length && spoken ? [company + '的' + field.label + '如下'] : []
-    writerResult.value = [...label, ...source].join('\n') || field.example
-  }
-  writerResult.value = writerResult.value.slice(0, field.max)
-  writerHasGenerated.value = true
-}
-
-function applyWriting() {
-  const text = writerResult.value.trim()
-  if (!text) return
-  draft.value[writerField.value.key] = text
-  writerOpen.value = false
-  message.success('已填入栏目')
-}
 </script>
 
 <style scoped>
@@ -624,16 +523,12 @@ function applyWriting() {
   color: var(--primary-deep);
   text-shadow: none;
 }
-.topic-tabs :deep(.ant-tabs-tab) {
-  padding-inline: 6px;
-  font-size: 13px;
-}
-.basic-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.basic-fields, .writing-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.writing-field-wide { grid-column: 1 / -1; }
 .knowledge-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .keyword-field { margin-top: 16px; }
 
-.knowledge-field label,
-.writer-settings label {
+.knowledge-field label {
   color: #3d3751;
   font-size: 13px;
   font-weight: 600;
@@ -655,24 +550,6 @@ function applyWriting() {
 
 .required-mark { margin-left: 4px; color: #cc425d; }
 .field-error { color: #b83f4c; font-size: 12px; }
-.writing-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-
-.ai-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border: 1px solid #eee6fc;
-  border-radius: 7px;
-  background: #f9f4ff;
-  color: #693cba;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.ai-button:hover { border-color: #c7aff9; background: #f3e9ff; }
 .writing-meta { display: flex; justify-content: space-between; gap: 8px; min-height: 15px; }
 .char-count { margin-left: auto; color: #77728a; font-size: 11px; font-variant-numeric: tabular-nums; }
 
@@ -690,16 +567,6 @@ function applyWriting() {
 .save-state { display: inline-flex; align-items: center; gap: 6px; color: #77728a; font-size: 12px; }
 .unsaved-dot { width: 6px; height: 6px; border-radius: 50%; background: #ae7511; }
 
-.writer-settings {
-  display: grid;
-  gap: 9px;
-  margin: 14px 0 20px;
-}
-
-.writer-help { color: #6e6882; font-size: 13px; margin: 0 0 5px; }
-.writer-settings label span { color: #77728a; font-weight: 400; margin-left: 5px; }
-.generate-button { justify-self: start; margin-bottom: 4px; color: #693cba; }
-
 @media (max-width: 930px) {
   .knowledge-layout { grid-template-columns: minmax(180px, .78fr) minmax(0, 1.6fr); gap: 12px; }
   .editor-header, .editor-body, .editor-footer { padding-left: 16px; padding-right: 16px; }
@@ -711,17 +578,6 @@ function applyWriting() {
 }
 
 @media (max-width: 480px) {
-  .basic-fields { grid-template-columns: minmax(0, 1fr); }
-  .topic-tabs :deep(.ant-tabs-nav-list) { gap: 2px; }
-  .topic-tabs :deep(.ant-tabs-tab) { padding-inline: 3px; font-size: 12px; }
-  .topic-tabs :deep(.ant-tabs-tab-btn) {
-    white-space: normal;
-    text-align: center;
-    word-break: break-all;
-  }
-}
-
-@media (max-width: 360px) {
-  .topic-tabs :deep(.ant-tabs-tab-btn) { max-inline-size: 2em; }
+  .basic-fields, .writing-fields { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
