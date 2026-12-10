@@ -49,9 +49,9 @@ export function inspectCreationScene(sceneId) {
   const templateIds = new Set([...builtInPromptTemplates, ...savedPromptTemplates.value].map(({ id }) => id))
   const images = (scene.imageIds || []).map((id) => imageOptions.find((item) => item.id === id)).filter(Boolean)
   const roles = (scene.roleIds || []).map((id) => roleOptions.find((item) => item.id === id)).filter(Boolean)
-  const selectedPromptIds = scene.promptIds || []
+  const selectedPromptIds = [...new Set(scene.promptIds || [])]
   const selectedPrompts = selectedPromptIds.map((id) => promptOptions.find((item) => item.id === id && item.body?.trim())).filter(Boolean)
-  const prompts = selectedPrompts.filter((prompt) => promptMatchesKnowledge(prompt, scene.knowledgeId))
+  const matchedPrompts = selectedPrompts.filter((prompt) => promptMatchesKnowledge(prompt, scene.knowledgeId))
 
   if (!images.length || images.length !== (scene.imageIds || []).length) issues.push('场景缺少参考图或选中的参考图已移除，请编辑场景。')
   if (!roles.length || roles.length !== (scene.roleIds || []).length) issues.push('场景缺少角色或选中的角色已移除，请编辑场景。')
@@ -63,7 +63,7 @@ export function inspectCreationScene(sceneId) {
   } else if (!selectedPrompts.length || selectedPrompts.length !== selectedPromptIds.length) {
     issues.push('请编辑场景，从「我的提示词」选择已保存的提示词。')
   }
-  if (prompts.length !== selectedPrompts.length) {
+  if (matchedPrompts.length !== selectedPrompts.length) {
     issues.push('有提示词与场景的知识库选项不匹配，请回到场景重新选择。')
   }
   if (!['9:16', '16:9', '1:1'].includes(scene.size) || !Number.isInteger(scene.duration) || scene.duration < 5 || scene.duration > 60) {
@@ -72,10 +72,15 @@ export function inspectCreationScene(sceneId) {
 
   const knowledge = describeKnowledge(assetKnowledgeGroups.value.find(({ id }) => id === scene.knowledgeId))
   if (scene.knowledgeId && !knowledge) issues.push('场景关联的知识库组已移除，请重新选择或清空。')
+  const promptsByBody = new Map()
+  for (const prompt of matchedPrompts) {
+    const body = prompt.body.trim()
+    if (!promptsByBody.has(body)) promptsByBody.set(body, prompt)
+  }
   return {
     scene, images, roles, knowledge, issues,
-    prompts: prompts.map(({ id, title, body, knowledgeId, knowledgeName, updatedAt }) => ({
-      id, title, body, knowledgeId, updatedAt,
+    prompts: [...promptsByBody.values()].map(({ id, title, body, templateId, knowledgeId, knowledgeName, updatedAt }) => ({
+      id, title, body, templateId, knowledgeId, updatedAt,
       knowledgeName: knowledgeName || assetKnowledgeGroups.value.find((group) => group.id === knowledgeId)?.name
     }))
   }
@@ -100,27 +105,50 @@ export function bindCreationPlanScene(planId, sceneId) {
   return true
 }
 
-function snapshotInputs(inputs, prompt) {
+function allocatePrompts(prompts, count) {
+  const assignments = []
+  while (assignments.length < count) {
+    const round = [...prompts]
+    for (let index = round.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1))
+      const entry = round[index]
+      round[index] = round[swapIndex]
+      round[swapIndex] = entry
+    }
+    // Avoid a consecutive repeat at the boundary between two rounds.
+    if (round.length > 1 && round[0] === assignments.at(-1)) {
+      const swapIndex = 1 + Math.floor(Math.random() * (round.length - 1))
+      const entry = round[0]
+      round[0] = round[swapIndex]
+      round[swapIndex] = entry
+    }
+    assignments.push(...round.slice(0, count - assignments.length))
+  }
+  return assignments
+}
+
+function snapshotInputs(inputs, assignedPrompts) {
   return {
     sceneId: inputs.scene.id,
     sceneName: inputs.scene.name,
     sceneUpdatedAt: inputs.scene.updatedAt,
     images: inputs.images,
     roles: inputs.roles,
-    prompt: { ...prompt },
+    promptsById: Object.fromEntries(assignedPrompts.map((prompt) => [prompt.id, prompt])),
     knowledge: inputs.knowledge,
     size: inputs.scene.size,
     duration: inputs.scene.duration
   }
 }
 
-function makeBatchTasks(plan, batchId, count, snapshot) {
+function makeBatchTasks(plan, batchId, assignedPrompts, snapshot) {
   const submittedAt = Date.now()
   const time = sceneTimestamp()
-  return Array.from({ length: count }, (_, index) => ({
+  return assignedPrompts.map((prompt, index) => ({
     id: `${batchId}-${String(index + 1).padStart(2, '0')}`,
     planId: plan.id,
     batchId,
+    promptId: prompt.id,
     name: `${snapshot.sceneName} · 视频 ${String(index + 1).padStart(2, '0')}`,
     role: snapshot.roles.map(({ name }) => name).join('、'),
     size: snapshot.size,
@@ -133,20 +161,20 @@ function makeBatchTasks(plan, batchId, count, snapshot) {
   }))
 }
 
-export function submitCreationBatch({ planId, count, promptId }) {
+export function submitCreationBatch({ planId, count }) {
   const plan = workspace.value.plans.find(({ id }) => id === planId)
   if (!plan) throw new Error('请先选择创作计划。')
   if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error('请输入 1 至 50 条的整数数量。')
 
   const inputs = inspectCreationScene(plan.sceneId)
   if (inputs.issues.length) throw new Error(inputs.issues[0])
-  const prompt = inputs.prompts.find(({ id }) => id === promptId)
-  if (!prompt) throw new Error('请选择本批次使用的主提示词。')
+  if (!inputs.prompts.length) throw new Error('请在场景中选择至少一条可用提示词。')
 
-  const snapshot = snapshotInputs(inputs, prompt)
+  const assignedPrompts = allocatePrompts(inputs.prompts, count)
+  const snapshot = snapshotInputs(inputs, assignedPrompts)
   const batchId = createAssetId('批次')
-  const tasks = makeBatchTasks(plan, batchId, count, snapshot)
-  // All outputs in one batch share the inputs confirmed at submission.
+  const tasks = makeBatchTasks(plan, batchId, assignedPrompts, snapshot)
+  // Persist common scene inputs once and the assigned prompt ID per task.
   workspace.value = {
     ...workspace.value,
     tasks: [...tasks, ...workspace.value.tasks],
@@ -177,10 +205,17 @@ const seedTasks = createTasks.map((task, index) => ({
   error: task.status === 'failed' ? '示例任务渲染超时，可重试。' : undefined
 }))
 
+function taskSnapshot(task) {
+  const batch = workspace.value.batches?.[task.batchId]
+  if (!batch?.promptsById) return batch
+  const { promptsById, ...inputs } = batch
+  return { ...inputs, prompt: promptsById[task.promptId] }
+}
+
 export const creationTasks = computed(() => {
   const submitted = workspace.value.tasks.map((task) => ({
     ...task,
-    snapshot: workspace.value.batches?.[task.batchId],
+    snapshot: taskSnapshot(task),
     error: undefined,
     videoId: undefined,
     ...taskState(task)

@@ -39,7 +39,7 @@
         </a-button>
         <a-button v-if="kind === 'prompts' && items.length" size="small" class="new-prompt" @click="$emit('open-prompts')">
           <template #icon><ArrowRightOutlined aria-hidden="true" /></template>
-          {{ generateLabel }}
+          去批量生成提示词
         </a-button>
       </div>
     </div>
@@ -99,7 +99,7 @@
         <h3>{{ emptyTitle }}</h3>
         <a-button v-if="blocked" type="primary" size="small" @click="$emit('choose-knowledge')">选择知识库组</a-button>
         <a-button v-else-if="filtersApplied" size="small" @click="resetFilters">清除筛选</a-button>
-        <a-button v-else-if="kind === 'prompts'" type="primary" size="small" @click="$emit('open-prompts')">{{ generateLabel }}</a-button>
+        <a-button v-else-if="kind === 'prompts'" type="primary" size="small" @click="$emit('open-prompts')">去批量生成提示词</a-button>
       </div>
     </div>
 
@@ -150,8 +150,7 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   selectedIds: { type: Array, default: () => [] },
   needsKnowledge: Boolean,
-  knowledgeName: { type: String, default: '' },
-  batchPrompts: Boolean
+  knowledgeName: { type: String, default: '' }
 })
 
 defineEmits(['toggle', 'select-page', 'clear', 'refresh', 'previous', 'next', 'open-prompts', 'choose-knowledge'])
@@ -193,7 +192,6 @@ const pickerDescription = computed(() => {
   if (blocked.value) return '先选择知识库组，再挑选已保存的提示词。'
   return props.knowledgeName ? `来自「${props.knowledgeName}」的个人提示词。` : '未关联知识库的个人提示词。'
 })
-const generateLabel = computed(() => props.batchPrompts ? '去批量生成提示词' : '去生成提示词')
 const headingId = computed(() => 'scene-picker-' + props.kind + '-title')
 const selectedSet = computed(() => new Set(props.selectedIds))
 const categories = computed(() => {

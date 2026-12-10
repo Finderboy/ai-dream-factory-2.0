@@ -6,7 +6,7 @@
           <span class="panel-icon"><ThunderboltOutlined aria-hidden="true" /></span>
           <div>
             <h2 id="generate-input-title">AI 生成</h2>
-            <p>{{ batchMode ? '同一组企业资料和创作需求，可按多个模板生成提示词。' : '描述视频需求，再选择适合的模板。' }}</p>
+            <p>{{ batchMode ? '同一个创作需求可按多个模板生成提示词。' : '描述视频需求，再选择适合的模板。' }}</p>
           </div>
         </div>
         <a-button size="small" @click="emit('manual')">
@@ -15,14 +15,14 @@
       </header>
 
       <div class="prompt-panel-body generate-form">
-        <a-radio-group :value="generationMode" :disabled="running" aria-label="生成方式" button-style="solid" @change="switchGenerationMode($event.target.value)">
+        <a-radio-group v-model:value="generationMode" :disabled="running" aria-label="生成方式" button-style="solid">
           <a-radio-button value="single">单条生成</a-radio-button>
           <a-radio-button value="batch">批量生成</a-radio-button>
         </a-radio-group>
 
         <div class="form-field">
           <div class="field-heading">
-            <label for="prompt-knowledge">企业知识库 <span>{{ batchMode ? '必选' : '选填' }}</span></label>
+            <label for="prompt-knowledge">企业知识库 <span>选填</span></label>
             <a-button type="link" size="small" class="refresh-knowledge" :disabled="running" @click="refreshKnowledge">
               <ReloadOutlined aria-hidden="true" /> 刷新列表
             </a-button>
@@ -32,15 +32,11 @@
             v-model:value="knowledgeId"
             :options="knowledgeOptions"
             :disabled="running"
-            :status="knowledgeError ? 'error' : undefined"
-            :aria-describedby="knowledgeError ? 'prompt-knowledge-error' : undefined"
             placeholder="请选择知识库组"
             show-search
             option-filter-prop="label"
-            @update:value="knowledgeError = ''"
           />
-          <p v-if="knowledgeError" id="prompt-knowledge-error" class="field-error" role="alert">{{ knowledgeError }}</p>
-          <p v-else class="field-help">{{ batchMode ? '本批提示词都归属于所选知识库组。' : '引用企业简介和产品卖点作为创作参考。' }}</p>
+          <p class="field-help">{{ batchMode ? '选择知识库组后，本批提示词都会关联到该组。' : '引用企业简介和产品卖点作为创作参考。' }}</p>
         </div>
 
         <div class="form-field">
@@ -181,7 +177,7 @@
           <div class="batch-result-bar">
             <div class="batch-result-source">
               <strong>已生成 {{ batchDrafts.length }} 条</strong>
-              <span>{{ batchDrafts[0].knowledgeName }}</span>
+              <span>{{ batchDrafts[0].knowledgeName || noKnowledgeLabel }}</span>
             </div>
             <a-checkbox
               :checked="allBatchDraftsSelected"
@@ -261,7 +257,7 @@
           <span class="empty-spark"><ThunderboltOutlined /></span>
         </div>
         <h3>还没有生成结果</h3>
-        <p>{{ batchMode ? '选择知识库组及模板，生成后勾选要保存的提示词。' : '填好创作需求后，生成镜头、口播和声音提示词。' }}</p>
+        <p>{{ batchMode ? '填写创作需求并选择模板，生成后勾选要保存的提示词。' : '填好创作需求后，生成镜头、口播和声音提示词。' }}</p>
       </div>
 
       <footer class="generate-result-footer">
@@ -328,14 +324,14 @@ const guideQuestions = [
 
 const brief = ref('')
 const briefError = ref('')
-const knowledgeError = ref('')
 const generationMode = ref('single')
 const batchMode = computed(() => generationMode.value === 'batch')
+const noKnowledgeLabel = '不使用企业知识库'
 const knowledgeId = ref('')
 const refreshedKnowledge = ref(null)
 const knowledgeGroups = computed(() => refreshedKnowledge.value ?? assetKnowledgeGroups.value)
 const knowledgeOptions = computed(() => [
-  ...(batchMode.value ? [] : [{ value: '', label: '不使用企业知识库' }]),
+  { value: '', label: noKnowledgeLabel },
   ...knowledgeGroups.value.map((group) => ({ value: group.id, label: group.name }))
 ])
 const selectedKnowledge = computed(() => knowledgeGroups.value.find((group) => group.id === knowledgeId.value))
@@ -384,14 +380,8 @@ function refreshKnowledge() {
   refreshedKnowledge.value = Array.isArray(savedGroups)
     ? savedGroups.filter((item) => item && item.id != null && typeof item.name === 'string')
     : null
-  if (!selectedKnowledge.value) knowledgeId.value = batchMode.value ? undefined : ''
+  if (!selectedKnowledge.value) knowledgeId.value = ''
   message.success('知识库列表已刷新')
-}
-
-function switchGenerationMode(mode) {
-  generationMode.value = mode
-  knowledgeError.value = ''
-  if (!knowledgeId.value) knowledgeId.value = batchMode.value ? undefined : ''
 }
 
 function selectAllBatch(checked) {
@@ -620,13 +610,8 @@ function startGeneration(answers = []) {
 
 function startBatchGeneration() {
   if (running.value || !canGenerateBatch.value) return
-  const knowledge = selectedKnowledge.value
-  if (!knowledge) {
-    knowledgeError.value = '请选择用于批量生成的知识库组'
-    nextTick(() => document.getElementById('prompt-knowledge')?.focus())
-    return
-  }
   if (!hasBrief()) return
+  const knowledge = selectedKnowledge.value
   const request = brief.value.trim()
   const title = request.split('\n')[0].slice(0, 32)
   const drafts = batchTemplates.value.map((template) => ({
@@ -635,8 +620,8 @@ function startBatchGeneration() {
     body: makeVideoPrompt({ request, template, knowledge }),
     category: template.category,
     templateId: template.id,
-    knowledgeId: knowledge.id,
-    knowledgeName: knowledge.name
+    knowledgeId: knowledge?.id,
+    knowledgeName: knowledge?.name
   }))
 
   running.value = true
@@ -725,13 +710,13 @@ async function copyResult() {
 watch(() => props.seed, (seed) => {
   if (!seed) return
   if (running.value) cancelGeneration(true)
-  switchGenerationMode(seed.mode === 'batch' ? 'batch' : 'single')
+  generationMode.value = seed.mode === 'batch' ? 'batch' : 'single'
   briefError.value = ''
   refinement.value = ''
   showRefinement.value = false
   const template = props.templates.find((item) => item.id === seed.templateId)
   if (template) selectTemplate(template)
-  if (Object.hasOwn(seed, 'knowledgeId')) knowledgeId.value = seed.knowledgeId || (batchMode.value ? undefined : '')
+  if (Object.hasOwn(seed, 'knowledgeId')) knowledgeId.value = seed.knowledgeId || ''
   if (batchMode.value) return
   if (seed.templateId && !seed.id && !seed.body) {
     result.value = ''

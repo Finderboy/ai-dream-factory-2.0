@@ -59,7 +59,6 @@
             :selected-ids="availableSelections[currentStep.kind].map(({ id }) => id)"
             :needs-knowledge="!knowledgeReady"
             :knowledge-name="knowledgeName"
-            :batch-prompts="Boolean(draft.knowledgeId)"
             @toggle="toggleItem(currentStep.kind, $event)"
             @select-page="selectItems(currentStep.kind, $event)"
             @clear="clearStep(currentStep.kind)"
@@ -536,7 +535,10 @@ function useTransferredPrompt(promptId) {
 
 function openPromptWorkspace(template) {
   const knowledge = knowledgeReady.value ? draft.value.knowledgeId : undefined
-  router.push({ name: 'prompt', query: { template, scene: draft.value.id, from: 'scene', knowledge, generate: knowledge && !template ? 'batch' : undefined } })
+  router.push({
+    name: 'prompt',
+    query: { template, scene: draft.value.id, from: 'scene', knowledge, generate: knowledgeReady.value && !template ? 'batch' : undefined }
+  })
 }
 
 function selectTab(tab) {

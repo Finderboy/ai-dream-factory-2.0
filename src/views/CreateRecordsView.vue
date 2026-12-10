@@ -28,8 +28,11 @@
           <template v-if="column.key === 'name'">
             <div class="name-cell">
               <span class="nc-thumb">🎬</span>
-              <div>
+              <div class="nc-content">
                 <button type="button" class="nc-title" @click="openTask(record)">{{ record.name }}</button>
+                <div v-if="record.snapshot?.prompt?.title" class="nc-prompt" :title="record.snapshot.prompt.title">
+                  <span>提示词</span> {{ record.snapshot.prompt.title }}
+                </div>
                 <div class="nc-id">{{ record.id }}</div>
               </div>
             </div>
@@ -109,8 +112,8 @@
               </ul>
             </div>
           </div>
-          <div class="snapshot-prompt">
-            <h4>主提示词 <span class="muted">{{ snapshot.prompt.title }}</span></h4>
+          <div v-if="snapshot.prompt" class="snapshot-prompt">
+            <h4>本条视频使用的提示词 <span class="muted">{{ snapshot.prompt.title }}</span></h4>
             <p>{{ snapshot.prompt.body }}</p>
           </div>
           <details v-if="snapshot.knowledge" class="snapshot-knowledge">
@@ -216,8 +219,11 @@ const retry = (task) => {
 .batch-filter { display: flex; align-items: center; justify-content: space-between; padding: 5px 12px; margin-bottom: 12px; border-radius: 7px; background: #f6f2ff; color: #5b447f; font-size: 12px; }
 .name-cell { display: flex; align-items: center; gap: 10px; }
 .nc-thumb { width: 34px; height: 34px; border-radius: 7px; background: #f3efff; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+.nc-content { min-width: 0; }
 .nc-title { padding: 0; border: 0; background: none; color: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .nc-title:hover { color: var(--primary-deep); }
+.nc-prompt { margin-top: 2px; color: var(--text-sub); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-prompt span { margin-right: 3px; }
 .nc-id { font-size: 10px; color: var(--text-sub); margin-top: 2px; }
 .task-detail-name { margin: 16px 0; font-size: 16px; font-weight: 650; }
 .task-detail-progress { width: min(100%, 225px); }

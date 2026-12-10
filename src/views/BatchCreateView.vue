@@ -56,16 +56,27 @@
                 <div><dt>知识库组</dt><dd>{{ knowledgeName }}</dd></div>
                 <div><dt>尺寸与时长</dt><dd>{{ sceneInput.scene.size }} · {{ sceneInput.scene.duration }} 秒</dd></div>
               </dl>
-              <div v-if="selectedPrompt" class="field">
-                <label for="batch-prompt">生成提示词</label>
-                <a-select id="batch-prompt" :value="selectedPrompt.id" :options="promptOptions" style="width: 100%"
-                  @change="selectedPromptId = $event" />
+              <div v-if="promptCount" class="field prompt-pool">
+                <div class="prompt-pool-heading">
+                  <h4>场景提示词</h4>
+                  <span class="prompt-pool-count">{{ promptCount }} 条可用</span>
+                </div>
+                <p v-if="promptCount > 1" class="field-hint prompt-rule">
+                  每条视频随机分配一条提示词，用完一轮后重新打乱。
+                </p>
+                <p v-else class="field-hint prompt-rule">本批视频使用场景中的这一条提示词。</p>
                 <details class="prompt-preview">
-                  <summary>查看提示词正文</summary>
-                  <p>{{ selectedPrompt.body }}</p>
+                  <summary>查看场景提示词</summary>
+                  <ul>
+                    <li v-for="prompt in sceneInput.prompts" :key="prompt.id">
+                      <details>
+                        <summary>{{ prompt.title }}</summary>
+                        <p>{{ prompt.body }}</p>
+                      </details>
+                    </li>
+                  </ul>
                 </details>
               </div>
-
             </template>
 
             <div class="form-divider" />
@@ -73,7 +84,7 @@
               <label for="batch-count">创作数量</label>
               <a-input-number id="batch-count" v-model:value="batchCount" :min="1" :max="50" :precision="0"
                 :disabled="!sceneInput.scene" style="width: 100%" addon-after="条" />
-              <div class="field-hint">同一份配置生成指定数量，一次最多 50 条。</div>
+              <div class="field-hint">一次最多 50 条。</div>
             </div>
 
             <div class="total-cost">
@@ -106,6 +117,10 @@
                 <router-link class="task-title" :to="{ name: 'records', query: { focus: task.id } }">{{ task.name }}</router-link>
                 <div class="task-meta">
                   {{ task.role || '未指定角色' }} · {{ task.size }}<template v-if="task.duration"> · {{ task.duration }} 秒</template> · {{ task.time }}
+                </div>
+                <div v-if="task.snapshot?.prompt" class="task-prompt">
+                  <span>提示词</span>
+                  <span class="task-prompt-title" :title="task.snapshot.prompt.title">{{ task.snapshot.prompt.title }}</span>
                 </div>
                 <div class="task-id">{{ task.id }}</div>
                 <a-progress v-if="task.status === 'running'" :percent="task.progress" :stroke-width="6"
@@ -162,14 +177,11 @@
         <div><dt>场景</dt><dd>{{ sceneInput.scene.name }}</dd></div>
         <div><dt>参考图</dt><dd>{{ imageNames }}</dd></div>
         <div><dt>角色</dt><dd>{{ roleNames }}</dd></div>
-        <div><dt>生成提示词</dt><dd>{{ selectedPrompt?.title }}</dd></div>
+        <div><dt>场景提示词</dt><dd>{{ promptCount }} 条可用</dd></div>
         <div><dt>知识库组</dt><dd>{{ knowledgeName }}</dd></div>
         <div><dt>尺寸与时长</dt><dd>{{ sceneInput.scene.size }} · {{ sceneInput.scene.duration }} 秒</dd></div>
       </dl>
-      <details v-if="selectedPrompt" class="prompt-preview">
-        <summary>查看本批提示词正文</summary>
-        <p>{{ selectedPrompt.body }}</p>
-      </details>
+      <p v-if="promptAllocationSummary" class="prompt-allocation-summary">{{ promptAllocationSummary }}</p>
     </a-modal>
   </div>
 </template>
@@ -193,7 +205,6 @@ const route = useRoute()
 const router = useRouter()
 const currentPlanId = ref()
 const batchCount = ref(6)
-const selectedPromptId = ref()
 const newPlanVisible = ref(false)
 const submitConfirmOpen = ref(false)
 const newPlan = reactive({ name: '', total: 20, sceneId: undefined, note: '' })
@@ -212,9 +223,7 @@ const sceneEditor = computed(() => ({
 
 const imageNames = computed(() => sceneInput.value.images.map(({ name }) => name).join('、'))
 const roleNames = computed(() => sceneInput.value.roles.map(({ name }) => name).join('、'))
-const promptOptions = computed(() => sceneInput.value.prompts.map(({ id, title }) => ({ value: id, label: title })))
-const selectedPrompt = computed(() => sceneInput.value.prompts.find(({ id }) => id === selectedPromptId.value)
-  || sceneInput.value.prompts[0])
+const promptCount = computed(() => sceneInput.value.prompts.length)
 const knowledgeName = computed(() => sceneInput.value.knowledge?.name ||
   (sceneInput.value.scene?.knowledgeId ? '已移除的知识库组' : '不使用知识库'))
 
@@ -230,8 +239,22 @@ const planComplete = computed(() => Boolean(currentPlan.value && completedCount.
 
 const validPlanTotal = computed(() => Number.isInteger(newPlan.total) && newPlan.total >= 1 && newPlan.total <= 500)
 const validBatchCount = computed(() => Number.isInteger(batchCount.value) && batchCount.value >= 1 && batchCount.value <= 50)
-const canSubmit = computed(() => Boolean(currentPlan.value && selectedPrompt.value && validBatchCount.value
+const canSubmit = computed(() => Boolean(currentPlan.value && promptCount.value && validBatchCount.value
   && !sceneInput.value.issues.length))
+
+const promptAllocationSummary = computed(() => {
+  if (!validBatchCount.value || !promptCount.value) return ''
+  const count = batchCount.value
+  const available = promptCount.value
+  if (available === 1) return `本批 ${count} 条视频使用场景中的同一条提示词。`
+  if (count === 1) return '从场景提示词中随机抽取 1 条。'
+  if (count <= available) return `${count} 条视频将使用 ${count} 条不同的提示词。`
+
+  const minUsage = Math.floor(count / available)
+  const maxUsage = Math.ceil(count / available)
+  const usageRange = minUsage === maxUsage ? minUsage : `${minUsage}–${maxUsage}`
+  return `${available} 条提示词随机轮用，每条分配 ${usageRange} 条视频。`
+})
 
 function openNewPlan(sceneId = sceneInput.value.scene?.id) {
   const scene = enabledScenes.value.find(({ id }) => id === sceneId)
@@ -257,7 +280,6 @@ watch([() => route.query.scene, () => route.query.plan], ([sceneId, planId]) => 
 }, { immediate: true })
 
 watch([currentPlanId, () => currentPlan.value?.sceneId], () => {
-  selectedPromptId.value = undefined
   submitConfirmOpen.value = false
 })
 
@@ -287,8 +309,7 @@ function startBatch() {
   try {
     const batch = submitCreationBatch({
       planId: currentPlanId.value,
-      count: batchCount.value,
-      promptId: selectedPrompt.value.id
+      count: batchCount.value
     })
     submitConfirmOpen.value = false
     message.success(`已提交 ${batch.tasks.length} 条创作任务`)
@@ -324,9 +345,16 @@ function retryTask(id) {
 .scene-summary div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 12px; font-size: 12px; }
 .scene-summary dt { color: var(--text-sub); }
 .scene-summary dd { margin: 0; color: var(--text-main); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.prompt-pool-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prompt-pool-heading h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.prompt-pool-count, .prompt-allocation-summary { font-size: 12px; color: var(--primary-deep); }
+.prompt-rule { margin-bottom: 0; }
 .prompt-preview { font-size: 12px; margin-top: 6px; }
-.prompt-preview summary { color: var(--primary-deep); cursor: pointer; width: fit-content; }
+.prompt-preview summary { color: var(--primary-deep); cursor: pointer; width: fit-content; overflow-wrap: anywhere; }
+.prompt-preview ul { margin: 6px 0 0; max-height: 200px; overflow: auto; padding-inline-start: 1.25em; }
+.prompt-preview li + li { margin-top: 4px; }
 .prompt-preview p { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-allocation-summary { margin: 0; }
 .form-divider { height: 1px; background: var(--border); margin: 14px 0; }
 .total-cost { display: flex; align-items: center; justify-content: space-between; background: #fff8f0; border: 1px solid #ffe2bf; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; }
 .total-cost small { display: block; color: var(--text-sub); }
@@ -341,6 +369,9 @@ function retryTask(id) {
 .task-title { color: var(--text-main); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .task-title:hover { color: var(--primary-deep); }
 .task-meta { font-size: 11px; color: var(--text-sub); margin-top: 3px; }
+.task-prompt { display: flex; gap: 6px; color: var(--text-sub); font-size: 11px; margin-top: 3px; }
+.task-prompt > span:first-child { flex-shrink: 0; }
+.task-prompt-title { color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-id { font-size: 10px; color: var(--text-sub); margin-top: 3px; overflow-wrap: anywhere; }
 .task-progress { max-width: 260px; }
 .task-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; flex-shrink: 0; }
