@@ -53,9 +53,15 @@ export function promptCategoryLabel(value) {
   return (findPromptCategory(value) ?? categoriesByValue.get('custom')).label
 }
 
+export const promptTemplateIndustries = [
+  { value: 'manufacturing', label: '制造业' },
+  { value: 'service', label: '服务业' }
+]
+
 export const builtInPromptTemplates = [
   {
     id: 'factory-process',
+    industries: ['manufacturing'],
     category: 'industry',
     title: '工厂流程纪实',
     description: '顺着产品的生产路径，交代工序与质检细节。',
@@ -86,6 +92,7 @@ export const builtInPromptTemplates = [
   },
   {
     id: 'product-demo',
+    industries: ['manufacturing'],
     category: 'industry',
     title: '产品功能实拍',
     description: '从使用需求出发，逐项展示产品如何工作。',
@@ -101,6 +108,7 @@ export const builtInPromptTemplates = [
   },
   {
     id: 'product-series',
+    industries: ['manufacturing'],
     category: 'industry',
     title: '产品系列横向展示',
     description: '用统一镜头呈现多个型号的差异和使用场景。',
@@ -143,6 +151,22 @@ export const builtInPromptTemplates = [
 ### 声音与字幕
 口播简洁，产品出现时同步出名称字幕，避免遮挡关键细节。`,
     keywords: ['新品', '发布', '开场白', '揭幕', '新款']
+  },
+  {
+    id: 'service-walkthrough',
+    industries: ['service'],
+    category: 'speech',
+    title: '服务流程讲解',
+    description: '从客户需求出发，展示服务如何受理、执行和交付。',
+    body: `### 视频设定
+为【目标客户】介绍【服务项目】，通过一次真实或演示案例讲清服务流程。
+### 分镜
+1. 从客户遇到的问题切入，说明如何咨询或预约。
+2. 用现场镜头展示服务人员的操作或沟通步骤，配字幕标出关键节点。
+3. 展示可确认的服务结果，说明后续反馈渠道。
+### 声音与字幕
+以步骤口播串联镜头。价格、时效和保障范围以已确认信息为准。`,
+    keywords: ['服务', '预约', '到店', '接待', '履约', '交付']
   },
   {
     id: 'quick-lesson',

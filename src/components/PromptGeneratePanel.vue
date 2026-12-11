@@ -72,7 +72,19 @@
             </a-button>
             <span v-else class="batch-template-count" aria-live="polite">已选 {{ batchTemplates.length }} 个模板</span>
           </div>
-          <ul class="template-groups">
+          <a-checkbox-group
+            v-model:value="selectedIndustries"
+            :disabled="running"
+            class="template-industry-filter"
+            role="group"
+            aria-label="按适用行业筛选模板"
+          >
+            <span>适用行业</span>
+            <a-checkbox v-for="industry in promptTemplateIndustries" :key="industry.value" :value="industry.value">
+              {{ industry.label }}
+            </a-checkbox>
+          </a-checkbox-group>
+          <ul v-if="groups.length" class="template-groups">
             <li v-for="group in groups" :key="group.id" class="template-group" :class="{ 'group-selected': selectedTemplateCategories.has(group.id) }">
               <button
                 class="group-toggle"
@@ -111,6 +123,7 @@
               </div>
             </li>
           </ul>
+          <p v-else class="template-empty">当前行业暂无模板</p>
           <template v-if="batchMode">
             <ul v-if="batchTemplates.length" class="batch-template-chips" aria-label="已选模板">
               <li v-for="template in batchTemplates" :key="template.id">
@@ -322,7 +335,7 @@ import {
 } from '@ant-design/icons-vue'
 import { assetKnowledgeGroups, createAssetId, readSavedAsset } from '../data/assetStore'
 import { describeKnowledge } from '../data/knowledgeContext'
-import { generationExamples as ideas, promptCategories } from '../data/promptCatalog.js'
+import { generationExamples as ideas, promptCategories, promptTemplateIndustries } from '../data/promptCatalog.js'
 
 const props = defineProps({
   templates: { type: Array, default: () => [] },
@@ -365,6 +378,7 @@ const knowledgeOptions = computed(() => [
 const selectedKnowledge = computed(() => describeKnowledge(knowledgeGroups.value.find(({ id }) => id === knowledgeId.value)))
 const preference = ref('faithful')
 const expandedGroupId = ref('')
+const selectedIndustries = ref([])
 const selectedTemplateId = ref('')
 const selectedTemplate = computed(() => props.templates.find((item) => item.id === selectedTemplateId.value))
 const selectedBatchTemplateIds = ref([])
@@ -374,10 +388,15 @@ const activeTemplates = computed(() => batchMode.value ? batchTemplates.value : 
 const activeTemplateIds = computed(() => new Set(activeTemplates.value.map(({ id }) => id)))
 const selectedTemplateCategories = computed(() => new Set(activeTemplates.value.map(({ category }) => category)))
 const canGenerateBatch = computed(() => batchTemplates.value.length > 0 && batchTemplates.value.length <= props.remaining)
+const visibleTemplates = computed(() => {
+  if (!selectedIndustries.value.length) return props.templates
+  return props.templates.filter((template) => !template.industries?.length
+    || selectedIndustries.value.some((industry) => template.industries.includes(industry)))
+})
 const groups = computed(() => promptCategories.map((group) => ({
   ...group,
-  templates: props.templates.filter((item) => item.category === group.id)
-})))
+  templates: visibleTemplates.value.filter((item) => item.category === group.id)
+})).filter((group) => !selectedIndustries.value.length || group.templates.length))
 
 const result = ref('')
 const resultPanel = ref(null)
@@ -446,7 +465,7 @@ function matchTemplate(text, preferredCategory) {
   let match = null
   let bestScore = 0
 
-  for (const item of props.templates) {
+  for (const item of visibleTemplates.value) {
     const keywords = Array.isArray(item.keywords) ? item.keywords : []
     const score = keywords.reduce((count, word) => count + Number(source.includes(word.toLowerCase())), 0)
       + Number(item.category === preferredCategory) * 4
@@ -456,7 +475,7 @@ function matchTemplate(text, preferredCategory) {
     }
   }
 
-  return match ?? props.templates.find((item) => item.category === 'speech') ?? props.templates[0]
+  return match ?? visibleTemplates.value.find((item) => item.category === 'speech') ?? visibleTemplates.value[0]
 }
 
 function selectTemplate(template) {
@@ -766,7 +785,10 @@ watch(() => props.seed, (seed) => {
   refinement.value = ''
   showRefinement.value = false
   const template = props.templates.find((item) => item.id === seed.templateId)
-  if (template) selectTemplate(template)
+  if (template) {
+    if (!visibleTemplates.value.includes(template)) selectedIndustries.value = []
+    selectTemplate(template)
+  }
   if (Object.hasOwn(seed, 'knowledgeId')) knowledgeId.value = seed.knowledgeId || ''
   if (batchMode.value) return
   if (seed.templateId && !seed.id && !seed.body) {
@@ -890,6 +912,8 @@ onBeforeUnmount(() => {
 .idea-chip:disabled { cursor: default; opacity: .65; }
 .match-button { color: #6144c7; border-color: #e6defb; background: #f8f5ff; font-size: 12px; }
 
+.template-industry-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; color: #625b75; font-size: 12px; }
+.template-industry-filter :deep(.ant-checkbox-wrapper) { margin: 0; color: #3e3853; font-size: 12px; }
 .template-groups { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .template-group { min-width: 0; border: 1px solid #ece9f3; border-radius: 8px; background: #fff; }
 .group-selected { border-color: #e3d9ff; }
