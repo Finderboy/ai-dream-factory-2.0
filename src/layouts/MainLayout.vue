@@ -11,7 +11,7 @@
       <!-- <div class="points-chip">
         <ThunderboltOutlined />
         <span>剩余算力</span>
-        <strong>{{ accountInfo.points.toLocaleString() }}</strong>
+        <strong>{{ remainingCreationPoints.toLocaleString() }}</strong>
       </div> -->
 
       <a-menu
@@ -58,7 +58,7 @@
           <a-tooltip title="算力余额">
             <div class="header-points">
               <ThunderboltOutlined />
-              <span>{{ accountInfo.points.toLocaleString() }}</span>
+              <span>{{ remainingCreationPoints.toLocaleString() }}</span>
             </div>
           </a-tooltip>
           <!-- <a-badge dot>
@@ -95,7 +95,7 @@ import {
   MenuOutlined
 } from '@ant-design/icons-vue'
 import { menuGroups, flatMenuItems } from '../router'
-import { accountInfo } from '../data/mock'
+import { remainingCreationPoints } from '../data/creationWorkspace'
 import LoginModal from '../components/LoginModal.vue'
 
 const route = useRoute()

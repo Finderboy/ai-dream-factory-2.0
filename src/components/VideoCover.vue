@@ -1,12 +1,13 @@
 <template>
-  <div class="video-cover" :style="{ background: cover }" @click="$emit('click')">
-    <div class="vc-inner">
-      <span class="vc-emoji">{{ emoji }}</span>
-      <div v-if="badge" class="vc-badge">{{ badge }}</div>
-      <div class="vc-play"><span>▶</span></div>
-      <div v-if="duration" class="vc-duration">{{ duration }}</div>
-    </div>
-  </div>
+  <button type="button" class="video-cover" :class="{ 'pending-cover': pending }"
+    :style="{ background: cover }" :aria-label="label || '播放视频'" @click="$emit('click')">
+    <span class="vc-inner">
+      <span v-if="emoji || $slots.placeholder" class="vc-emoji" aria-hidden="true"><slot name="placeholder">{{ emoji }}</slot></span>
+      <span v-if="badge" class="vc-badge" :class="{ 'vc-badge-hd': badge === '1080P' }">{{ badge }}</span>
+      <span v-if="!pending" class="vc-play" aria-hidden="true">▶</span>
+      <span v-if="duration" class="vc-duration">{{ duration }}</span>
+    </span>
+  </button>
 </template>
 
 <script setup>
@@ -14,7 +15,9 @@ defineProps({
   cover: { type: String, default: 'linear-gradient(135deg,#b8a4ff,#7c5cff)' },
   emoji: { type: String, default: '🎬' },
   badge: { type: String, default: '' },
-  duration: { type: String, default: '' }
+  duration: { type: String, default: '' },
+  label: { type: String, default: '' },
+  pending: Boolean
 })
 defineEmits(['click'])
 </script>
@@ -22,12 +25,17 @@ defineEmits(['click'])
 <style scoped>
 .video-cover {
   position: relative;
+  display: block;
   width: 100%;
+  padding: 0;
+  border: 0;
   aspect-ratio: 16 / 10;
   border-radius: 10px;
   overflow: hidden;
   cursor: pointer;
 }
+.video-cover:focus-visible { outline: 2px solid #7348eb; outline-offset: -3px; }
+.pending-cover .vc-emoji { color: #7154ba; font-size: 34px; filter: none; }
 .vc-inner {
   position: absolute;
   inset: 0;
@@ -50,6 +58,7 @@ defineEmits(['click'])
   border-radius: 4px;
   backdrop-filter: blur(4px);
 }
+.vc-badge-hd { color: #fff; background: #5733a9; font-weight: 750; letter-spacing: 0.04em; }
 .vc-play {
   position: absolute;
   width: 38px;
@@ -67,7 +76,7 @@ defineEmits(['click'])
   transition: all 0.2s;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
-.video-cover:hover .vc-play {
+.video-cover:hover .vc-play, .video-cover:focus-visible .vc-play {
   opacity: 1;
   transform: scale(1);
 }

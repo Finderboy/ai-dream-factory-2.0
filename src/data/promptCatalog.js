@@ -26,7 +26,7 @@ export const promptCategories = [
   {
     id: 'custom',
     label: '自定义视频风格类',
-    description: '存放反推得到的可复用模板',
+    description: '存放个性化的视频风格模板',
     tone: 'custom'
   }
 ]

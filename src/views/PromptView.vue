@@ -1,6 +1,6 @@
 <template>
   <main class="asset-page prompt-page">
-    <PageHeader title="AI 视频提示词" desc="单条或批量生成提示词，也可手动新增或反推模板。">
+    <PageHeader title="提示词智能体" desc="单条或批量生成场景提示词，也可以将已有提示词提炼为可复用模板。">
       <template v-if="fromScene" #actions>
         <a-button @click="returnToScene">
           <ArrowLeftOutlined aria-hidden="true" /> 回到场景选用
@@ -13,7 +13,7 @@
         <div class="prompt-quota" aria-label="今日可用次数">
           <span class="quota-label">今日可用</span>
           <span>生成 <strong>{{ remaining.generate }}</strong> 次</span>
-          <span>反推 <strong>{{ remaining.reverse }}</strong> 次</span>
+          <span>提炼 <strong>{{ remaining.reverse }}</strong> 次</span>
           <a-button type="text" class="quota-refresh" aria-label="刷新次数" title="刷新次数" @click="refreshQuota">
             <template #icon><ReloadOutlined aria-hidden="true" /></template>
           </a-button>
@@ -21,7 +21,7 @@
       </template>
 
       <a-tab-pane key="generate">
-        <template #tab><BulbOutlined aria-hidden="true" />提示词生成</template>
+        <template #tab><BulbOutlined aria-hidden="true" />场景提示词智能体</template>
         <PromptGeneratePanel
           :templates="availableTemplates"
           :saved-prompts="personalPromptRecords"
@@ -36,7 +36,7 @@
         />
       </a-tab-pane>
       <a-tab-pane key="reverse">
-        <template #tab><SwapOutlined aria-hidden="true" />提示词反推</template>
+        <template #tab><SwapOutlined aria-hidden="true" />提示词提炼智能体</template>
         <PromptReversePanel
           :templates="customTemplates"
           :remaining="remaining.reverse"
@@ -53,11 +53,20 @@
             <h2 id="saved-prompt-heading">已保存的提示词</h2>
             <div class="record-toolbar">
               <a-select
+                id="prompt-category-filter"
+                v-model:value="categoryFilter"
+                class="prompt-record-category"
+                :options="categoryOptions"
+                placeholder="全部分类"
+                aria-label="按分类筛选提示词"
+                allow-clear
+              />
+              <a-select
                 v-model:value="knowledgeFilter"
                 class="prompt-record-knowledge"
                 :options="knowledgeFilterOptions"
-                placeholder="全部知识库组"
-                aria-label="按知识库组筛选提示词"
+                placeholder="全部知识库"
+                aria-label="按知识库筛选提示词"
                 allow-clear
               />
               <a-input
@@ -87,7 +96,7 @@
               <span class="record-time">{{ item.updatedAt }}</span>
               <div class="record-actions">
                 <a-button type="link" @click="openPromptEditor(item)">编辑</a-button>
-                <a-button type="link" @click="openReverse(item)">反推模板</a-button>
+                <a-button type="link" @click="openReverse(item)">提示词提炼智能体</a-button>
                 <a-button type="link" @click="usePromptInScene(item)">带入场景</a-button>
                 <a-popconfirm
                   title="删除这条提示词？"
@@ -104,7 +113,10 @@
             </li>
           </ul>
           <a-empty v-else class="asset-empty" :description="emptyPromptDescription">
-            <a-button v-if="!search.trim()" @click="openGenerationFromList">去生成提示词</a-button>
+            <a-space>
+              <a-button v-if="hasPromptFilters" @click="clearPromptFilters">清除筛选</a-button>
+              <a-button @click="openGenerationFromList">场景提示词智能体</a-button>
+            </a-space>
           </a-empty>
         </section>
       </a-tab-pane>
@@ -140,7 +152,7 @@ import PromptGeneratePanel from '../components/PromptGeneratePanel.vue'
 import PromptManualDialog from '../components/PromptManualDialog.vue'
 import PromptReversePanel from '../components/PromptReversePanel.vue'
 import { assetKnowledgeGroups } from '../data/assetStore'
-import { builtInPromptTemplates, findPromptCategory, promptCategoryLabel } from '../data/promptCatalog'
+import { builtInPromptTemplates, findPromptCategory, promptCategories, promptCategoryLabel } from '../data/promptCatalog'
 import {
   dailyPromptLimit,
   personalPromptRecords,
@@ -161,7 +173,9 @@ const activeTab = ref('generate')
 const generationSeed = ref(null)
 const reverseSeed = ref(null)
 const search = ref('')
+const categoryFilter = ref()
 const knowledgeFilter = ref()
+const categoryOptions = promptCategories.map(({ id, label }) => ({ value: id, label }))
 const unlinkedFilter = '__unlinked__'
 const manualOpen = ref(false)
 const manualEntry = ref(null)
@@ -185,15 +199,15 @@ const remaining = computed(() => ({
 const filteredPrompts = computed(() => {
   const query = search.value.trim().toLowerCase()
   const filter = knowledgeFilter.value
+  const category = categoryFilter.value
   return personalPromptRecords.value.filter((item) => {
     const matchesKnowledge = !filter || promptMatchesKnowledge(item, filter === unlinkedFilter ? undefined : filter)
-    return matchesKnowledge && item.title.toLowerCase().includes(query)
+    const itemCategory = findPromptCategory(item.category)?.id ?? 'custom'
+    return matchesKnowledge && (!category || itemCategory === category) && item.title.toLowerCase().includes(query)
   })
 })
-const emptyPromptDescription = computed(() => {
-  if (search.value.trim()) return '未找到匹配的提示词'
-  return knowledgeFilter.value ? '当前筛选下暂无提示词' : '暂无已保存的提示词'
-})
+const hasPromptFilters = computed(() => Boolean(search.value.trim() || categoryFilter.value || knowledgeFilter.value))
+const emptyPromptDescription = computed(() => hasPromptFilters.value ? '未找到匹配的提示词' : '暂无已保存的提示词')
 
 watch([
   () => route.query.mode, () => route.query.template, () => route.query.knowledge,
@@ -226,7 +240,7 @@ function promptRecordLabel(item) {
   const source = item.source === 'manual' ? '手动新增' : 'AI 生成'
   const knowledgeGroup = knowledgeById.value.get(item.knowledgeId)
   const knowledge = item.knowledgeId
-    ? knowledgeGroup?.name || `${item.knowledgeName || '知识库组'}（已移除）`
+    ? knowledgeGroup?.name || `${item.knowledgeName || '知识库'}（已移除）`
     : '未关联知识库'
   return `${promptCategoryLabel(item.category)} · ${source} · ${knowledge}`
 }
@@ -242,9 +256,19 @@ function openGenerationFromList() {
   else activeTab.value = 'generate'
 }
 
+function clearPromptFilters() {
+  search.value = ''
+  categoryFilter.value = undefined
+  knowledgeFilter.value = undefined
+}
+
 function openManualPrompt(entry = null) {
   const knowledge = knowledgeById.value.get(knowledgeFilter.value || route.query.knowledge)
-  manualEntry.value = entry || (knowledge ? { knowledgeId: knowledge.id, knowledgeName: knowledge.name } : null)
+  manualEntry.value = entry || {
+    category: activeTab.value === 'mine' ? categoryFilter.value : undefined,
+    knowledgeId: knowledge?.id,
+    knowledgeName: knowledge?.name
+  }
   manualOpen.value = true
 }
 
@@ -282,12 +306,13 @@ function saveManualPrompt(entry) {
   manualOpen.value = false
   search.value = ''
   if (knowledgeFilter.value) knowledgeFilter.value = entry.knowledgeId || unlinkedFilter
+  if (categoryFilter.value) categoryFilter.value = entry.category
   activeTab.value = 'mine'
   message.success('已保存到我的提示词')
 }
 
 function saveCustomTemplate(entry) {
-  if (savePromptEntry(savedPromptTemplates, entry, 'prompt-template')) message.success('模板已保存，可在提示词生成中选用')
+  if (savePromptEntry(savedPromptTemplates, entry, 'prompt-template')) message.success('模板已保存，可在场景提示词智能体中选用')
 }
 
 function useTemplateForGeneration(entry) {
@@ -336,5 +361,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.record-toolbar { flex-wrap: wrap; justify-content: flex-end; }
+.record-toolbar .prompt-record-category { width: 190px; }
 .record-toolbar .prompt-record-knowledge { width: 176px; }
 </style>

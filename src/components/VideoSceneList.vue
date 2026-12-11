@@ -39,7 +39,7 @@
           <span class="scene-list-icon" aria-hidden="true"><AppstoreOutlined /></span>
           <div class="scene-name-copy">
             <span class="scene-name-text">{{ record.name }}</span>
-            <div v-if="record.size || record.duration" class="scene-video-spec">{{ formatSpecs(record) }}</div>
+            <div class="scene-video-spec">{{ record.duration ?? defaultSceneDuration }} 秒</div>
             <div class="scene-counts-compact">
               {{ countOf(record, 'imageIds') }} 张图片 · {{ countOf(record, 'roleIds') }} 个角色 · {{ countOf(record, 'promptIds') }} 条提示词
             </div>
@@ -74,7 +74,7 @@
             <template #overlay>
               <a-menu>
                 <a-menu-item v-if="record.status === 'active'" key="use" @click="emit('use', record.id)">
-                  <VideoCameraOutlined aria-hidden="true" /> 用于创作
+                  <VideoCameraOutlined aria-hidden="true" /> 创建批量创作任务
                 </a-menu-item>
                 <a-menu-item key="copy" @click="emit('duplicate', record.id)">
                   <CopyOutlined aria-hidden="true" /> 复制
@@ -108,7 +108,7 @@ import {
   AppstoreOutlined, CopyOutlined, DeleteOutlined, EditOutlined,
   EllipsisOutlined, SearchOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
-import { videoSceneStatusOptions } from '../data/sceneWorkspace'
+import { defaultSceneDuration, videoSceneStatusOptions } from '../data/sceneWorkspace'
 
 const props = defineProps({
   scenes: { type: Array, required: true }
@@ -133,7 +133,6 @@ const filteredScenes = computed(() => {
 
 const countOf = (scene, key) => scene[key]?.length ?? 0
 const countTotal = (scene) => countOf(scene, 'imageIds') + countOf(scene, 'roleIds') + countOf(scene, 'promptIds')
-const formatSpecs = (scene) => [scene.size, scene.duration && `${scene.duration} 秒`].filter(Boolean).join(' · ')
 const columns = [
   { title: '场景名称', key: 'name', dataIndex: 'name', sorter: (a, b) => a.name.localeCompare(b.name, 'zh-CN') },
   { title: '图片', key: 'images', width: 69, responsive: ['lg'] },

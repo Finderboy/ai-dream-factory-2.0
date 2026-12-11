@@ -5,7 +5,7 @@
         <div class="panel-title">
           <span class="panel-icon"><ThunderboltOutlined aria-hidden="true" /></span>
           <div>
-            <h2 id="generate-input-title">AI 生成</h2>
+            <h2 id="generate-input-title">场景提示词智能体</h2>
             <p>{{ batchMode ? '同一个创作需求可按多个模板生成提示词。' : '描述视频需求，再选择适合的模板。' }}</p>
           </div>
         </div>
@@ -32,11 +32,11 @@
             v-model:value="knowledgeId"
             :options="knowledgeOptions"
             :disabled="running"
-            placeholder="请选择知识库组"
+            placeholder="请选择知识库"
             show-search
             option-filter-prop="label"
           />
-          <p class="field-help">{{ batchMode ? '选择知识库组后，本批提示词都会关联到该组。' : '引用企业简介和产品卖点作为创作参考。' }}</p>
+          <p class="field-help">{{ batchMode ? '本批提示词将关联所选知识库。' : '引用公司简介和所选知识库资料作为创作参考。' }}</p>
         </div>
 
         <div class="form-field">
@@ -105,8 +105,8 @@
                   <CheckCircleFilled v-if="activeTemplateIds.has(item.id)" class="template-check" aria-hidden="true" />
                 </button>
                 <div v-if="!group.templates.length" class="template-empty">
-                  反推得到的模板会保存到这里。
-                  <a-button type="link" size="small" @click="emit('reverse', {})">前往提示词反推</a-button>
+                  提炼的模板可保存到对应分类。
+                  <a-button type="link" size="small" @click="emit('reverse', {})">提示词提炼智能体</a-button>
                 </div>
               </div>
             </li>
@@ -248,7 +248,7 @@
               <EditOutlined aria-hidden="true" /> 继续优化
             </a-button>
             <a-button type="link" :disabled="!result.trim()" @click="emit('reverse', { title: resultMeta.title, body: result.trim() })">
-              <SwapOutlined aria-hidden="true" /> 反推模板
+              <SwapOutlined aria-hidden="true" /> 提示词提炼智能体
             </a-button>
           </div>
           <div>
@@ -321,6 +321,7 @@ import {
   PlaySquareOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SwapOutlined, ThunderboltOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import { assetKnowledgeGroups, createAssetId, readSavedAsset } from '../data/assetStore'
+import { describeKnowledge } from '../data/knowledgeContext'
 import { generationExamples as ideas, promptCategories } from '../data/promptCatalog.js'
 
 const props = defineProps({
@@ -361,7 +362,7 @@ const knowledgeOptions = computed(() => [
   { value: '', label: noKnowledgeLabel },
   ...knowledgeGroups.value.map((group) => ({ value: group.id, label: group.name }))
 ])
-const selectedKnowledge = computed(() => knowledgeGroups.value.find((group) => group.id === knowledgeId.value))
+const selectedKnowledge = computed(() => describeKnowledge(knowledgeGroups.value.find(({ id }) => id === knowledgeId.value)))
 const preference = ref('faithful')
 const expandedGroupId = ref('')
 const selectedTemplateId = ref('')
@@ -540,7 +541,7 @@ function fillTemplate(template, { request, duration, ratio, knowledge, audience,
   const viewers = audience || briefAudience || '需求指定的受众'
   const topic = subject || '本次创作主题'
   const product = subject || knowledge?.productKeywords?.split(/[\n、，]/).find((item) => item.trim())?.trim()
-  const company = knowledge?.shortName || '需求中填写的企业名称'
+  const company = knowledge?.companyName || '需求中填写的企业名称'
   const subjectVariables = {
     视频主题: topic, 讲解主题: topic, 视觉主题: topic, 主题: topic, 话题: topic,
     主体: subject || product || '需求指定的主体',
@@ -618,8 +619,10 @@ function makeVideoPrompt({ request, template, knowledge, answers = [] }) {
   ].filter(Boolean).join('\n')
   const knowledgeContext = knowledge && [
     `关联知识库：${knowledge.name}`,
-    knowledge.shortName && `企业简称：${knowledge.shortName}`,
-    knowledge.introduction && `企业简介：${knowledge.introduction}`,
+    knowledge.companyName && `公司名称：${knowledge.companyName}`,
+    knowledge.companyIntroduction && `公司简介：${knowledge.companyIntroduction}`,
+    knowledge.introduction && knowledge.introduction !== knowledge.companyIntroduction && `知识库简介：${knowledge.introduction}`,
+    knowledge.productKeywords && `产品主题词：${knowledge.productKeywords}`,
     knowledge.sellingPoints && `产品卖点：${knowledge.sellingPoints}`
   ].filter(Boolean).join('\n')
   const storyboard = shots.map(([title, camera, direction], index) => [

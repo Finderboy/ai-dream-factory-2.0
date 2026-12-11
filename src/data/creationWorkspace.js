@@ -2,33 +2,40 @@ import { computed, ref } from 'vue'
 import {
   assetKnowledgeGroups, assetMaterials, createAssetId, customAssetRoles, publicAssetRoles, savedRef
 } from './assetStore'
-import { createPlans, createTasks, scenePresets } from './mock'
+import { describeKnowledge } from './knowledgeContext'
+import { accountInfo, createTasks, scenePresets } from './mock'
 import { builtInPromptTemplates } from './promptCatalog'
 import { isExamplePromptId, personalPromptRecords, promptMatchesKnowledge, savedPromptTemplates } from './promptWorkspace'
-import { savedVideoScenes, sceneTimestamp } from './sceneWorkspace'
+import { defaultSceneDuration, savedVideoScenes, sceneTimestamp } from './sceneWorkspace'
+import { videoFolders } from './videoFolders'
 
-const seedSceneIds = ['scene-beauty-main', 'scene-family-demo', 'scene-brand-opening']
+export const creationRatios = [
+  { value: '9:16', label: '竖屏' },
+  { value: '16:9', label: '横屏' }
+]
+
+export const creationModels = [
+  { id: 'v3', name: '摘星万象 V3.0', resolution: '480P', points: 125 },
+  { id: 'v4', name: '摘星万象 V4.0', resolution: '720P', points: 250 },
+  { id: 'v5', name: '摘星万象 V5.0', resolution: '1080P', points: 425 }
+]
+
 const workspace = savedRef('video-creation', {
-  plans: createPlans.map(({ id, name, total }, index) => ({ id, name, total, sceneId: seedSceneIds[index], note: '' })),
   batches: {},
   tasks: [],
-  deletedVideoIds: []
+  deletedVideoIds: [],
+  videoFolderIds: {},
+  spentPoints: 0
 })
 
 const clock = ref(Date.now())
 const generationTime = 3000
 let updateTimer
 
-export const creationPlans = computed(() => workspace.value.plans)
+export const remainingCreationPoints = computed(() => accountInfo.points - (workspace.value.spentPoints ?? 0))
 
 function describeMedia(asset, src) {
   return { id: asset.id, name: asset.name, src, blobId: asset.blobId, updatedAt: asset.updatedAt }
-}
-
-function describeKnowledge(group) {
-  if (!group) return null
-  const { id, name, shortName, introduction, sellingPoints, productKeywords, updatedAt } = group
-  return { id, name, shortName, introduction, sellingPoints, productKeywords, updatedAt }
 }
 
 export function inspectCreationScene(sceneId, { requireActive = true } = {}) {
@@ -39,6 +46,12 @@ export function inspectCreationScene(sceneId, { requireActive = true } = {}) {
     return { scene, images: [], roles: [], prompts: [], knowledge: null, issues }
   }
   if (requireActive && scene.status !== 'active') issues.push('请在场景列表启用该场景后再提交。')
+
+  if (!scene.knowledgeId && scene.knowledgeMode === 'unselected') {
+    issues.push('请先选择知识库或「不使用知识库」。')
+  }
+
+  const duration = scene.duration ?? defaultSceneDuration
 
   const imageOptions = [
     ...assetMaterials.value.filter(({ type }) => type === 'image').map((asset) => describeMedia(asset, asset.src)),
@@ -66,43 +79,24 @@ export function inspectCreationScene(sceneId, { requireActive = true } = {}) {
   if (matchedPrompts.length !== selectedPrompts.length) {
     issues.push('有提示词与场景的知识库选项不匹配，请回到场景重新选择。')
   }
-  if (!['9:16', '16:9', '1:1'].includes(scene.size) || !Number.isInteger(scene.duration) || scene.duration < 5 || scene.duration > 60) {
-    issues.push('请在场景中设置视频尺寸和 5 至 60 秒的整数时长。')
+  if (!Number.isInteger(duration) || duration < 5 || duration > 60) {
+    issues.push('请在场景中设置 5 至 60 秒的整数时长。')
   }
 
   const knowledge = describeKnowledge(assetKnowledgeGroups.value.find(({ id }) => id === scene.knowledgeId))
-  if (scene.knowledgeId && !knowledge) issues.push('场景关联的知识库组已移除，请重新选择或清空。')
+  if (scene.knowledgeId && !knowledge) issues.push('场景关联的知识库已移除，请重新选择或清空。')
   const promptsByBody = new Map()
   for (const prompt of matchedPrompts) {
     const body = prompt.body.trim()
     if (!promptsByBody.has(body)) promptsByBody.set(body, prompt)
   }
   return {
-    scene, images, roles, knowledge, issues,
+    scene, images, roles, knowledge, issues, duration,
     prompts: [...promptsByBody.values()].map(({ id, title, body, templateId, knowledgeId, knowledgeName, updatedAt }) => ({
       id, title, body, templateId, knowledgeId, updatedAt,
       knowledgeName: knowledgeName || assetKnowledgeGroups.value.find((group) => group.id === knowledgeId)?.name
     }))
   }
-}
-
-function isEnabledScene(sceneId) {
-  return savedVideoScenes.value.some(({ id, status }) => id === sceneId && status === 'active')
-}
-
-export function createCreationPlan({ name, total, sceneId, note = '' }) {
-  const trimmedName = name?.trim()
-  if (!trimmedName || !Number.isInteger(total) || total < 1 || total > 500 || !isEnabledScene(sceneId)) return null
-  const plan = { id: createAssetId('plan'), name: trimmedName, total, sceneId, note: note.trim() }
-  workspace.value.plans.push(plan)
-  return plan
-}
-
-export function bindCreationPlanScene(planId, sceneId) {
-  const plan = workspace.value.plans.find(({ id }) => id === planId)
-  if (!plan || !isEnabledScene(sceneId)) return false
-  plan.sceneId = sceneId
-  return true
 }
 
 function allocatePrompts(prompts, count) {
@@ -127,7 +121,7 @@ function allocatePrompts(prompts, count) {
   return assignments
 }
 
-function snapshotInputs(inputs, assignedPrompts) {
+function snapshotInputs(inputs, assignedPrompts, model) {
   return {
     sceneId: inputs.scene.id,
     sceneName: inputs.scene.name,
@@ -136,49 +130,58 @@ function snapshotInputs(inputs, assignedPrompts) {
     roles: inputs.roles,
     promptsById: Object.fromEntries(assignedPrompts.map((prompt) => [prompt.id, prompt])),
     knowledge: inputs.knowledge,
-    size: inputs.scene.size,
-    duration: inputs.scene.duration
+    duration: inputs.duration,
+    modelName: model.name,
+    resolution: model.resolution
   }
 }
 
-function makeBatchTasks(plan, batchId, assignedPrompts, snapshot) {
+function makeBatchTasks(batchId, assignedPrompts, snapshot, sizes, count, model) {
   const submittedAt = Date.now()
   const time = sceneTimestamp()
   return assignedPrompts.map((prompt, index) => ({
     id: `${batchId}-${String(index + 1).padStart(2, '0')}`,
-    planId: plan.id,
     batchId,
     promptId: prompt.id,
     name: `${snapshot.sceneName} · 视频 ${String(index + 1).padStart(2, '0')}`,
     role: snapshot.roles.map(({ name }) => name).join('、'),
-    size: snapshot.size,
+    size: sizes[Math.floor(index / count)],
     duration: snapshot.duration,
+    modelId: model.id,
+    resolution: model.resolution,
     time,
     date: time.slice(0, 10),
     attempt: 1,
-    startedAt: submittedAt + 1100 + Math.min(index, 5) * 160,
-    demoFailure: index === 1
+    startedAt: submittedAt + 700 + Math.min(index, 8) * 170
   }))
 }
 
-export function submitCreationBatch({ planId, count }) {
-  const plan = workspace.value.plans.find(({ id }) => id === planId)
-  if (!plan) throw new Error('请先选择创作计划。')
-  if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error('请输入 1 至 50 条的整数数量。')
+export function submitCreationBatch({ sceneId, count, sizes, modelId }) {
+  const validRatios = new Set(creationRatios.map(({ value }) => value))
+  const ratios = Array.isArray(sizes) ? [...new Set(sizes)] : []
+  if (!ratios.length || ratios.some((size) => !validRatios.has(size))) throw new Error('请选择视频比例。')
+  const totalCount = count * ratios.length
+  if (!Number.isInteger(count) || count < 1 || totalCount > 50) throw new Error('一次任务最多生成 50 条视频。')
+  const model = creationModels.find(({ id }) => id === modelId)
+  if (!model) throw new Error('请选择生成模型。')
+  const points = totalCount * model.points
+  if (points > remainingCreationPoints.value) throw new Error('算力不足，请调整生成数量或模型。')
 
-  const inputs = inspectCreationScene(plan.sceneId)
+  const inputs = inspectCreationScene(sceneId)
   if (inputs.issues.length) throw new Error(inputs.issues[0])
   if (!inputs.prompts.length) throw new Error('请在场景中选择至少一条可用提示词。')
 
-  const assignedPrompts = allocatePrompts(inputs.prompts, count)
-  const snapshot = snapshotInputs(inputs, assignedPrompts)
-  const batchId = createAssetId('批次')
-  const tasks = makeBatchTasks(plan, batchId, assignedPrompts, snapshot)
-  // Persist common scene inputs once and the assigned prompt ID per task.
+  const assignedPrompts = allocatePrompts(inputs.prompts, totalCount)
+  const snapshot = snapshotInputs(inputs, assignedPrompts, model)
+  const batchId = createAssetId('batch')
+  const tasks = makeBatchTasks(batchId, assignedPrompts, snapshot, ratios, count, model)
+  // Share one input snapshot across the videos that ran in this task.
   workspace.value = {
-    ...workspace.value,
+    batches: { ...workspace.value.batches, [batchId]: snapshot },
     tasks: [...tasks, ...workspace.value.tasks],
-    batches: { ...workspace.value.batches, [batchId]: snapshot }
+    deletedVideoIds: workspace.value.deletedVideoIds,
+    videoFolderIds: workspace.value.videoFolderIds || {},
+    spentPoints: (workspace.value.spentPoints ?? 0) + points
   }
   refreshCreationTasks()
   return { batchId, tasks }
@@ -209,7 +212,7 @@ function taskSnapshot(task) {
   const batch = workspace.value.batches?.[task.batchId]
   if (!batch?.promptsById) return batch
   const { promptsById, ...inputs } = batch
-  return { ...inputs, prompt: promptsById[task.promptId] }
+  return { ...inputs, size: task.size, prompt: promptsById[task.promptId] }
 }
 
 export const creationTasks = computed(() => {
@@ -249,7 +252,7 @@ export function retryCreationTask(id) {
 }
 
 function sampleVideoFor(task) {
-  const office = task.snapshot?.images.some(({ id }) => id === 'material-office') ?? task.planId === 3
+  const office = task.snapshot?.images?.some(({ id }) => id === 'material-office') ?? task.planId === 3
   const demo = office ? '/assets/materials/office' : '/assets/materials/studio'
   const seconds = task.duration ?? 4
   const duration = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
@@ -261,7 +264,10 @@ function sampleVideoFor(task) {
     chapters: 1,
     size: task.size,
     duration,
-    quality: '示例成片',
+    quality: task.resolution || '示例成片',
+    resolution: task.resolution,
+    modelId: task.modelId,
+    folderId: workspace.value.videoFolderIds?.[task.videoId] ?? null,
     date: task.date || task.time.slice(0, 10),
     poster: `${demo}.webp`,
     sampleSrc: `${demo}.mp4`,
@@ -272,11 +278,30 @@ function sampleVideoFor(task) {
   }
 }
 
-export const generatedVideos = computed((previous) => {
-  const completed = creationTasks.value.filter(({ videoId }) => typeof videoId === 'string' && !workspace.value.deletedVideoIds.includes(videoId))
-  if (previous?.length === completed.length && previous.every(({ id }, index) => id === completed[index].videoId)) return previous
+export const completedCreationVideos = computed((previous) => {
+  const deletedIds = new Set(workspace.value.deletedVideoIds)
+  const folderIds = workspace.value.videoFolderIds || {}
+  const completed = creationTasks.value.filter(({ videoId }) => typeof videoId === 'string' && !deletedIds.has(videoId))
+  if (previous?.length === completed.length && previous.every((video, index) =>
+    video.id === completed[index].videoId && video.folderId === (folderIds[video.id] ?? null))) return previous
   return completed.map(sampleVideoFor)
 })
+
+export const generatedVideos = computed(() => {
+  const folderIds = workspace.value.videoFolderIds || {}
+  return completedCreationVideos.value.filter(({ id, modelId }) => !modelId || Object.hasOwn(folderIds, id))
+})
+
+export function saveCreationVideos(videoIds, folderId = null) {
+  if (folderId !== null && !videoFolders.value.some(({ id }) => id === folderId)) return false
+  const completedIds = new Set(completedCreationVideos.value.map(({ id }) => id))
+  if (!videoIds.length || videoIds.some((id) => !completedIds.has(id))) return false
+  workspace.value.videoFolderIds = {
+    ...workspace.value.videoFolderIds,
+    ...Object.fromEntries(videoIds.map((id) => [id, folderId]))
+  }
+  return true
+}
 
 export function removeGeneratedVideo(id) {
   if (!generatedVideos.value.some((video) => video.id === id)) return false

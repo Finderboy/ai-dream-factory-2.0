@@ -1,6 +1,6 @@
 <template>
   <main class="asset-page video-scene">
-    <PageHeader title="AI 视频场景" desc="先确定知识库组，再选用该组的提示词，搭配图片和角色。">
+    <PageHeader title="AI 视频场景" desc="选择知识库和相关提示词，搭配图片和角色。">
       <template #actions>
         <a-button v-if="activeTab === 'list' || draft.id" @click="startNewScene">
           <template #icon><PlusOutlined aria-hidden="true" /></template>
@@ -16,7 +16,7 @@
         <div class="asset-panel scene-knowledge" :class="{ 'scene-knowledge-invalid': invalidKnowledge }">
           <span class="scene-knowledge-icon" aria-hidden="true"><BookOutlined /></span>
           <div class="scene-knowledge-copy">
-            <label for="video-scene-knowledge">知识库组</label>
+            <label for="video-scene-knowledge">知识库</label>
             <p id="scene-knowledge-hint">{{ knowledgeHint }}</p>
           </div>
           <a-select
@@ -25,7 +25,7 @@
             :value="knowledgeChoice"
             :options="knowledgeChoices"
             :status="invalidKnowledge ? 'error' : undefined"
-            placeholder="请选择知识库组"
+            placeholder="请选择知识库"
             @change="changeKnowledge"
           />
         </div>
@@ -92,29 +92,18 @@
               <p v-if="nameError" id="video-scene-name-error" class="scene-field-error" role="alert">{{ nameError }}</p>
             </div>
 
-            <div class="scene-config-fields">
-              <div>
-                <label for="video-scene-size">视频尺寸</label>
-                <a-select id="video-scene-size" v-model:value="draft.size" :options="sizeOptions" aria-describedby="video-scene-size-hint" />
-                <span id="video-scene-size-hint" class="scene-config-hint">{{ sizeHint }}</span>
-              </div>
-              <div>
-                <label for="video-scene-duration">时长（秒）</label>
-                <a-input-number
-                  id="video-scene-duration"
-                  v-model:value="draft.duration"
-                  :min="5"
-                  :max="60"
-                  :step="1"
-                  :precision="0"
-                  aria-describedby="video-scene-duration-hint"
-                />
-                <span id="video-scene-duration-hint" class="scene-config-hint">5–60 秒</span>
-              </div>
-              <div>
-                <label for="video-scene-status">保存状态</label>
-                <a-select id="video-scene-status" v-model:value="draft.status" :options="videoSceneStatusOptions" />
-              </div>
+            <div class="scene-duration-field">
+              <label for="video-scene-duration">时长（秒）</label>
+              <a-input-number
+                id="video-scene-duration"
+                v-model:value="draft.duration"
+                :min="5"
+                :max="60"
+                :step="1"
+                :precision="0"
+                aria-describedby="video-scene-duration-hint"
+              />
+              <span id="video-scene-duration-hint" class="scene-config-hint">5–60 秒</span>
             </div>
 
             <a-alert
@@ -127,7 +116,7 @@
               <template #description>
                 <ul class="scene-reference-issues">
                   <li v-for="item in invalidSelections" :key="item.kind + item.id">
-                    <span>{{ item.label }}<template v-if="item.mismatched">与当前知识库组不匹配</template></span>
+                    <span>{{ item.label }}<template v-if="item.mismatched">与当前知识库不匹配</template></span>
                     <a-button v-if="item.template" type="link" size="small" @click="openPromptWorkspace(item.id)">套用模板</a-button>
                     <a-button v-else-if="item.inline" type="link" size="small" @click="saveLegacyPrompt(item.inline)">保存到我的提示词</a-button>
                     <a-button type="link" size="small" :aria-label="'移除' + item.label" @click="toggleItem(item.kind, item.id)">移除</a-button>
@@ -172,10 +161,16 @@
             <p v-else class="summary-note">分别选择图片、角色与提示词，至少各 1 项。</p>
 
             <div class="summary-actions">
-              <a-button type="primary" block @click="saveScene">
-                <template #icon><SaveOutlined aria-hidden="true" /></template>
-                {{ draft.id ? '保存修改' : '保存到场景列表' }}
-              </a-button>
+              <div class="summary-save-actions">
+                <a-button block @click="saveScene('draft')">
+                  <template #icon><SaveOutlined aria-hidden="true" /></template>
+                  保存草稿
+                </a-button>
+                <a-button id="scene-start" type="primary" block @click="saveScene('active')">
+                  <template #icon><PlayCircleOutlined aria-hidden="true" /></template>
+                  立即启动
+                </a-button>
+              </div>
               <a-button block :disabled="!hasAnySelection" @click="clearSelections">清空当前选择</a-button>
             </div>
           </aside>
@@ -210,6 +205,7 @@ import {
   FolderOpenOutlined,
   FormOutlined,
   PictureOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
   SaveOutlined,
   UserOutlined
@@ -233,7 +229,7 @@ import { builtInPromptTemplates, promptCategoryLabel } from '../data/promptCatal
 import {
   isExamplePromptId, personalPromptRecords, promptMatchesKnowledge, savePromptEntry, savedPromptRecords, savedPromptTemplates
 } from '../data/promptWorkspace'
-import { savedVideoScenes, sceneTimestamp, videoSceneStatusOptions } from '../data/sceneWorkspace'
+import { defaultSceneDuration, savedVideoScenes, sceneTimestamp } from '../data/sceneWorkspace'
 
 const route = useRoute()
 const router = useRouter()
@@ -244,11 +240,6 @@ const steps = [
   { kind: 'prompts', field: 'promptIds', title: '选择提示词', label: '提示词', unit: '条', icon: FileTextOutlined }
 ]
 const fieldsByKind = Object.fromEntries(steps.map(({ kind, field }) => [kind, field]))
-const sizeOptions = [
-  { value: '9:16', label: '9:16 竖屏', resolution: '1080 × 1920' },
-  { value: '16:9', label: '16:9 横屏', resolution: '1920 × 1080' },
-  { value: '1:1', label: '1:1 方形', resolution: '1080 × 1080' }
-]
 const noKnowledgeChoice = '__no_knowledge__'
 
 function readSession(key) {
@@ -276,12 +267,12 @@ function copyDraft(record = {}) {
     roleIds: [...(record.roleIds || [])],
     promptIds: [...(record.promptIds || [])],
     customPrompts: (record.customPrompts || []).map((entry) => ({ ...entry })),
-    size: record.size || '9:16',
-    duration: record.duration ?? 30,
+    size: record.size,
+    duration: record.duration ?? defaultSceneDuration,
     knowledgeId: record.knowledgeId,
-    knowledgeMode: !record.knowledgeId && (record.knowledgeMode === 'none' || record.id) ? 'none' : undefined,
+    knowledgeMode: record.knowledgeId ? undefined : (record.knowledgeMode ?? (record.id ? 'none' : 'unselected')),
     keywords: [...(record.keywords || [])],
-    status: record.status || 'active'
+    status: record.status || 'draft'
   }
 }
 
@@ -308,7 +299,6 @@ const activeTab = ref('custom')
 const activeStep = ref(Math.max(0, Math.min(steps.length - 1, Number(rememberedDraft?.step) || 0)))
 const currentStep = computed(() => steps[activeStep.value])
 const roleSource = ref('public')
-const sizeHint = computed(() => sizeOptions.find(({ value }) => value === draft.value.size)?.resolution)
 const nameError = ref('')
 const dirty = computed(() => JSON.stringify(draft.value) !== baseline.value)
 const knowledgeOptions = computed(() => assetKnowledgeGroups.value.map(({ id, name }) => ({ value: id, label: name })))
@@ -318,10 +308,10 @@ const knowledgeName = computed(() => knowledgeOptions.value.find(({ value }) => 
 const invalidKnowledge = computed(() => Boolean(draft.value.knowledgeId && !knowledgeName.value))
 const knowledgeReady = computed(() => Boolean(knowledgeChoice.value && !invalidKnowledge.value))
 const knowledgeHint = computed(() => {
-  if (invalidKnowledge.value) return '原知识库组已移除，请重新选择。'
-  if (knowledgeName.value) return '提示词列表仅显示关联此知识库组的个人提示词。'
+  if (invalidKnowledge.value) return '原知识库已移除，请重新选择。'
+  if (knowledgeName.value) return '提示词列表仅显示关联此知识库的个人提示词。'
   if (knowledgeReady.value) return '提示词列表显示未关联知识库的个人提示词。'
-  return '选择知识库组后，可选用该组的个人提示词。'
+  return '选择知识库后，可选用关联的个人提示词。'
 })
 
 watch([draft, activeStep], () => {
@@ -396,7 +386,7 @@ const invalidSelections = computed(() => steps.flatMap(({ kind, field, label }) 
       const entry = promptsById.value.get(id)
       if (!knowledgeReady.value) return null
       const group = knowledgeOptions.value.find(({ value }) => value === entry.knowledgeId)?.label
-        || entry.knowledgeName || (entry.knowledgeId ? '已移除的知识库组' : '未关联知识库')
+        || entry.knowledgeName || (entry.knowledgeId ? '已移除的知识库' : '未关联知识库')
       return { ...missing, mismatched: true, label: `${entry.title}（${group}）` }
     }
     const template = promptTemplates.value.get(id)
@@ -445,7 +435,7 @@ function changeKnowledge(value) {
     return
   }
   Modal.confirm({
-    title: '切换知识库组？',
+    title: '切换知识库？',
     content: `切换后会从当前场景移除 ${incompatibleIds.size} 条不匹配的提示词，仍可在「我的提示词」中使用。`,
     okText: '切换并移除',
     cancelText: '取消',
@@ -507,7 +497,7 @@ function nextStep() {
     return
   }
   if (activeStep.value < steps.length - 1) openStep(activeStep.value + 1, true)
-  else saveScene()
+  else document.getElementById('scene-start')?.focus()
 }
 
 function saveLegacyPrompt(inline) {
@@ -533,7 +523,7 @@ function useTransferredPrompt(promptId) {
   }
 
   if (!knowledgeReady.value || !promptMatchesKnowledge(entry, draft.value.knowledgeId)) {
-    message.warning('请在场景中选择与带入提示词匹配的知识库组')
+    message.warning('请在场景中选择与带入提示词匹配的知识库')
     openStep(2)
     nextTick(focusKnowledge)
     return
@@ -600,39 +590,38 @@ function editScene(id) {
   })
 }
 
-async function saveScene() {
+async function saveScene(status) {
   nameError.value = draft.value.name.trim() ? '' : '请输入场景名称'
   if (nameError.value) {
     await nextTick()
     document.getElementById('video-scene-name')?.focus()
     return
   }
-  if (!knowledgeReady.value) {
-    message.warning('请选择知识库组，或选择不使用知识库')
-    focusKnowledge()
-    return
+  if (status === 'active') {
+    if (!knowledgeReady.value) {
+      message.warning('请选择知识库，或选择不使用知识库')
+      focusKnowledge()
+      return
+    }
+
+    const invalid = invalidSelections.value[0]
+    if (invalid) {
+      openStep(steps.findIndex(({ kind }) => kind === invalid.kind), true)
+      if (invalid.mismatched) message.warning('请移除与当前知识库不匹配的提示词')
+      else message.warning(invalid.kind === 'prompts' ? '请处理旧提示词后，从我的提示词选择' : '请移除失效内容并重新选择')
+      return
+    }
+
+    const missing = steps.findIndex(({ kind }) => !availableSelections.value[kind].length)
+    if (missing >= 0) {
+      openStep(missing, true)
+      message.warning('图片、角色和提示词各至少选择 1 项')
+      return
+    }
   }
 
-  const invalid = invalidSelections.value[0]
-  if (invalid) {
-    openStep(steps.findIndex(({ kind }) => kind === invalid.kind), true)
-    if (invalid.mismatched) message.warning('请移除与当前知识库组不匹配的提示词')
-    else message.warning(invalid.kind === 'prompts' ? '请处理旧提示词后，从我的提示词选择' : '请移除失效内容并重新选择')
-    return
-  }
-
-  const missing = steps.findIndex(({ kind }) => !availableSelections.value[kind].length)
-  if (missing >= 0) {
-    openStep(missing, true)
-    message.warning('图片、角色和提示词各至少选择 1 项')
-    return
-  }
-  if (!sizeHint.value) {
-    message.warning('请选择支持的视频尺寸')
-    document.getElementById('video-scene-size')?.focus()
-    return
-  }
-  if (!Number.isInteger(draft.value.duration) || draft.value.duration < 5 || draft.value.duration > 60) {
+  const duration = draft.value.duration ?? defaultSceneDuration
+  if (!Number.isInteger(duration) || duration < 5 || duration > 60) {
     message.warning('请输入 5 至 60 秒的整数时长')
     document.getElementById('video-scene-duration')?.focus()
     return
@@ -644,6 +633,8 @@ async function saveScene() {
     ...copyDraft(draft.value),
     id: existing?.id || createAssetId('scene'),
     name: draft.value.name.trim(),
+    duration,
+    status,
     createdAt: existing?.createdAt || timestamp,
     updatedAt: timestamp
   }
@@ -653,7 +644,7 @@ async function saveScene() {
     : [record, ...savedVideoScenes.value]
   loadDraft(record)
   selectTab('list')
-  message.success(existing ? '场景修改已保存' : '场景已保存到列表')
+  message.success(status === 'active' ? '场景已启动，可用于创建批量创作任务' : '场景草稿已保存')
 }
 
 function duplicateScene(id) {

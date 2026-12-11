@@ -51,7 +51,7 @@
         </a-button>
         <a-button v-if="kind === 'prompts' && items.length" size="small" class="new-prompt" @click="$emit('open-prompts')">
           <template #icon><ArrowRightOutlined aria-hidden="true" /></template>
-          去批量生成提示词
+          打开场景提示词智能体
         </a-button>
       </div>
     </div>
@@ -109,9 +109,9 @@
       <div v-else class="picker-empty">
         <span class="empty-icon" aria-hidden="true"><component :is="step.icon" /></span>
         <h3>{{ emptyTitle }}</h3>
-        <a-button v-if="blocked" type="primary" size="small" @click="$emit('choose-knowledge')">选择知识库组</a-button>
+        <a-button v-if="blocked" type="primary" size="small" @click="$emit('choose-knowledge')">选择知识库</a-button>
         <a-button v-else-if="filtersApplied" size="small" @click="resetFilters">清除筛选</a-button>
-        <a-button v-else-if="kind === 'prompts'" type="primary" size="small" @click="$emit('open-prompts')">去批量生成提示词</a-button>
+        <a-button v-else-if="kind === 'prompts'" type="primary" size="small" @click="$emit('open-prompts')">打开场景提示词智能体</a-button>
       </div>
     </div>
 
@@ -208,7 +208,7 @@ const step = computed(() => steps[props.kind])
 const blocked = computed(() => props.kind === 'prompts' && props.needsKnowledge)
 const pickerDescription = computed(() => {
   if (props.kind !== 'prompts') return step.value.description
-  if (blocked.value) return '先选择知识库组，再挑选已保存的提示词。'
+  if (blocked.value) return '先选择知识库，再挑选已保存的提示词。'
   return props.knowledgeName ? `来自「${props.knowledgeName}」的个人提示词。` : '未关联知识库的个人提示词。'
 })
 const headingId = computed(() => 'scene-picker-' + props.kind + '-title')
@@ -224,11 +224,11 @@ const categories = computed(() => {
 })
 const filtersApplied = computed(() => Boolean(keyword.value.trim() || activeCategory.value))
 const emptyTitle = computed(() => {
-  if (blocked.value) return '请先选择知识库组'
+  if (blocked.value) return '请先选择知识库'
   if (filtersApplied.value) return '未找到匹配的' + step.value.asset
   if (props.kind === 'roles') return roleSources[props.roleSource].empty
   if (props.kind !== 'prompts') return '暂无可选' + step.value.asset
-  return props.knowledgeName ? '该知识库组暂无已保存的提示词' : '暂无未关联知识库的提示词'
+  return props.knowledgeName ? '该知识库暂无已保存的提示词' : '暂无未关联知识库的提示词'
 })
 const filteredItems = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()

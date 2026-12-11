@@ -28,13 +28,16 @@
         </a-input>
       </div>
 
-      <div class="category-bar">
+      <div v-if="activeType === 'image'" class="category-bar">
         <div class="category-pills" role="group" aria-label="素材分类">
           <button
             v-for="category in filters" :key="category.value" type="button" class="category-pill"
             :class="{ active: activeCategory === category.value }" :aria-pressed="activeCategory === category.value"
             @click="activeCategory = category.value"
-          >{{ category.label }}</button>
+          >
+            <LockOutlined v-if="fixedImageCategories.includes(category.value)" title="系统分类" />
+            {{ category.label }}
+          </button>
         </div>
         <a-button type="text" class="category-manager" @click="openCategoryManager">
           <template #icon><FolderOpenOutlined aria-hidden="true" /></template>
@@ -47,15 +50,18 @@
           <div v-if="selectedIds.length" class="batch-actions">
             <a-checkbox :checked="allSelected" :indeterminate="!allSelected" aria-label="全选当前素材" @change="toggleAll" />
             <span>已选 {{ selectedIds.length }} 项</span>
-            <a-button size="small" @click="openEdit(selectedItems)">移动分类</a-button>
+            <a-button v-if="activeType === 'image'" size="small" @click="openEdit(selectedItems)">移动分类</a-button>
             <a-button size="small" danger @click="confirmDelete(selectedItems)">删除</a-button>
             <a-button size="small" type="link" @click="selectedIds = []">取消选择</a-button>
           </div>
           <span v-else class="result-count" aria-live="polite">共 {{ visibleItems.length }} 项素材</span>
-          <a-select v-model:value="sortOrder" class="sort-picker" aria-label="素材排序" :options="sortOptions" />
+          <div class="library-tools">
+            <VideoViewToggle v-if="activeType === 'video'" v-model="viewMode" />
+            <a-select v-model:value="sortOrder" class="sort-picker" aria-label="素材排序" :options="sortOptions" />
+          </div>
         </div>
 
-        <div v-if="visibleItems.length" class="material-grid">
+        <div v-if="visibleItems.length" class="material-grid" :class="{ 'material-list': activeType === 'video' && viewMode === 'list' }">
           <article v-for="item in visibleItems" :key="item.id" class="material-card" :class="{ selected: isSelected(item.id) }">
             <div class="material-visual" :class="item.type">
               <button type="button" class="cover-button" :aria-label="`预览 ${item.name}`" @click="previewId = item.id">
@@ -89,7 +95,7 @@
                 </a-dropdown>
               </div>
               <div class="material-meta">
-                <span class="category-label">{{ item.category }}</span>
+                <span class="category-label">{{ materialCategory(item) }}</span>
                 <span class="format-label">{{ item.format }}<template v-if="item.size"> · {{ readableSize(item.size) }}</template></span>
               </div>
             </div>
@@ -97,7 +103,7 @@
         </div>
         <div v-else class="asset-empty material-empty">
           <div class="empty-icon"><PictureOutlined /></div>
-          <h2>{{ keyword.trim() ? '未找到匹配的素材' : '此分类暂无素材' }}</h2>
+          <h2>{{ emptyText }}</h2>
           <a-button v-if="keyword.trim()" @click="keyword = ''">清除搜索</a-button>
           <a-button v-else @click="openUpload">
             <template #icon><UploadOutlined aria-hidden="true" /></template>
@@ -113,9 +119,9 @@
       :keyboard="!uploading" :closable="!uploading" :ok-button-props="{ disabled: !uploadFiles.length }"
       :cancel-button-props="{ disabled: uploading }" @ok="submitUpload" @cancel="uploadOpen = false"
     >
-      <label class="material-field">
+      <label v-if="activeType === 'image'" class="material-field">
         <span>存入分类</span>
-        <a-select v-model:value="uploadCategory" :options="categoryOptions(activeType)" :disabled="uploading" />
+        <a-select v-model:value="uploadCategory" :options="imageCategoryOptions" :disabled="uploading" />
       </label>
       <input ref="filePicker" class="file-picker" type="file" :accept="`${activeType}/*`" multiple tabindex="-1" @change="onFileChange" />
       <button
@@ -151,7 +157,7 @@
         <div class="preview-info">
           <h2>{{ previewItem.name }}</h2>
           <dl>
-            <div><dt>分类</dt><dd>{{ previewItem.category }}</dd></div>
+            <div><dt>分类</dt><dd>{{ materialCategory(previewItem) }}</dd></div>
             <div><dt>类型</dt><dd>{{ previewItem.type === 'image' ? '图片' : '视频' }}</dd></div>
             <div><dt>格式</dt><dd>{{ previewItem.format || '—' }}</dd></div>
             <div v-if="previewItem.size"><dt>大小</dt><dd>{{ readableSize(previewItem.size) }}</dd></div>
@@ -171,13 +177,13 @@
         <span>素材名称</span>
         <a-input v-model:value="editName" placeholder="输入素材名称" :maxlength="100" @press-enter="saveEdit" />
       </label>
-      <label class="material-field">
+      <label v-if="activeType === 'image'" class="material-field">
         <span>存入分类</span>
-        <a-select v-model:value="editCategory" :options="categoryOptions(activeType)" placeholder="请选择分类" />
+        <a-select v-model:value="editCategory" :options="imageCategoryOptions" placeholder="请选择分类" />
       </label>
     </a-modal>
 
-    <a-modal v-model:open="categoryOpen" :title="activeType === 'image' ? '管理图片分类' : '管理视频分类'" :width="480" :footer="null">
+    <a-modal v-model:open="categoryOpen" title="管理图片分类" :width="480" :footer="null">
       <form class="category-form" @submit.prevent="createCategory">
         <a-input v-model:value="newCategoryName" aria-label="新分类名称" placeholder="输入新分类名称" :maxlength="20" />
         <a-button type="primary" html-type="submit">新建分类</a-button>
@@ -192,7 +198,8 @@
           <template v-else>
             <div class="managed-category-name"><FolderOutlined /><span>{{ category }}</span></div>
             <span class="muted">{{ categoryCount(category) }} 项</span>
-            <template v-if="category !== uncategorized">
+            <span v-if="fixedImageCategories.includes(category)" class="fixed-category"><LockOutlined /> 系统分类</span>
+            <template v-else-if="isEditableCategory(category)">
               <a-button type="text" size="small" :aria-label="`重命名 ${category}`" @click="beginCategoryEdit(category)">
                 <template #icon><EditOutlined /></template>
               </a-button>
@@ -213,11 +220,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import {
   CloseOutlined, DeleteOutlined, EditOutlined, EllipsisOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
-  InboxOutlined, LoadingOutlined, PictureOutlined, PlayCircleFilled, SearchOutlined, UploadOutlined, VideoCameraOutlined
+  InboxOutlined, LoadingOutlined, LockOutlined, PictureOutlined, PlayCircleFilled, SearchOutlined, UploadOutlined, VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
+import VideoViewToggle from '../components/VideoViewToggle.vue'
 import {
-  assetMaterials, assetMaterialCategories, createAssetId, assetToday, storeAssetFile, removeAssetFile, useAssetFileUrls
+  assetMaterials, assetMaterialCategories, createAssetId, assetToday, fixedImageCategories, storeAssetFile, removeAssetFile, useAssetFileUrls
 } from '../data/assetStore.js'
 import { isCreationFileInUse } from '../data/creationWorkspace'
 
@@ -241,6 +249,7 @@ const activeType = ref('image')
 const activeCategory = ref('')
 const keyword = ref('')
 const sortOrder = ref('recent')
+const viewMode = ref('cards')
 const selectedIds = ref([])
 const fileUrls = useAssetFileUrls(assetMaterials)
 
@@ -249,10 +258,11 @@ const typeCounts = computed(() => ({
   video: assetMaterials.value.filter((item) => item.type === 'video').length
 }))
 const currentItems = computed(() => assetMaterials.value.filter((item) => item.type === activeType.value))
-const categories = computed(() => assetMaterialCategories.value[activeType.value])
+const categories = computed(() => assetMaterialCategories.value.image)
+const imageCategoryOptions = computed(() => categories.value.map((value) => ({ value, label: value })))
 const filters = computed(() => [
   { value: '', label: '全部' },
-  ...categories.value.map((category) => ({ value: category, label: category }))
+  ...imageCategoryOptions.value
 ])
 const visibleItems = computed(() => {
   const search = keyword.value.trim().toLowerCase()
@@ -264,6 +274,10 @@ const visibleItems = computed(() => {
 })
 const selectedItems = computed(() => visibleItems.value.filter((item) => selectedIds.value.includes(item.id)))
 const allSelected = computed(() => visibleItems.value.length > 0 && selectedItems.value.length === visibleItems.value.length)
+const emptyText = computed(() => {
+  if (keyword.value.trim()) return '未找到匹配的素材'
+  return activeType.value === 'video' ? '暂无视频素材' : '此分类暂无素材'
+})
 
 watch([activeType, activeCategory, keyword], () => { selectedIds.value = [] })
 
@@ -278,8 +292,12 @@ function categoryCount(category) {
   return currentItems.value.filter((item) => item.category === category).length
 }
 
-function categoryOptions(type) {
-  return assetMaterialCategories.value[type].map((value) => ({ value, label: value }))
+function materialCategory(item) {
+  return item.type === 'video' ? uncategorized : item.category
+}
+
+function isEditableCategory(category) {
+  return categories.value.includes(category) && category !== uncategorized && !fixedImageCategories.includes(category)
 }
 
 function isSelected(id) {
@@ -377,7 +395,7 @@ async function submitUpload() {
   const failed = queued.filter((entry, index) => results[index].status === 'rejected')
   if (imported.length) {
     assetMaterials.value = [...imported, ...assetMaterials.value]
-    activeCategory.value = category
+    activeCategory.value = type === 'image' ? category : ''
     keyword.value = ''
     sortOrder.value = 'recent'
     selectedIds.value = []
@@ -429,11 +447,11 @@ function openEdit(items) {
 function saveEdit() {
   const name = editName.value.trim()
   if (editNameAllowed.value && !name) return message.warning('请输入素材名称')
-  if (!editCategory.value) return message.warning('请选择分类')
+  if (activeType.value === 'image' && !editCategory.value) return message.warning('请选择分类')
   assetMaterials.value = assetMaterials.value.map((item) => editIds.value.includes(item.id) ? {
     ...item,
     name: editNameAllowed.value ? name : item.name,
-    category: editCategory.value,
+    category: item.type === 'image' ? editCategory.value : item.category,
     updatedAt: assetToday()
   } : item)
   selectedIds.value = []
@@ -488,12 +506,13 @@ function validNewCategory(name) {
 function createCategory() {
   const name = newCategoryName.value.trim()
   if (!validNewCategory(name)) return
-  assetMaterialCategories.value[activeType.value] = [...categories.value, name]
+  assetMaterialCategories.value.image = [...categories.value, name]
   newCategoryName.value = ''
   message.success('已创建分类')
 }
 
 function beginCategoryEdit(category) {
+  if (!isEditableCategory(category)) return
   editingCategory.value = category
   editedCategoryName.value = category
 }
@@ -501,26 +520,27 @@ function beginCategoryEdit(category) {
 function renameCategory() {
   const newName = editedCategoryName.value.trim()
   const oldName = editingCategory.value
+  if (!isEditableCategory(oldName)) return
   if (oldName === newName) {
     editingCategory.value = null
     return
   }
   if (!validNewCategory(newName)) return
-  assetMaterialCategories.value[activeType.value] = categories.value.map((category) => category === oldName ? newName : category)
-  moveCategoryItems(activeType.value, oldName, newName)
+  assetMaterialCategories.value.image = categories.value.map((category) => category === oldName ? newName : category)
+  moveCategoryItems(oldName, newName)
   if (activeCategory.value === oldName) activeCategory.value = newName
   editingCategory.value = null
   message.success('已重命名分类')
 }
 
-function moveCategoryItems(type, oldCategory, newCategory) {
-  assetMaterials.value = assetMaterials.value.map((item) => item.type === type && item.category === oldCategory
+function moveCategoryItems(oldCategory, newCategory) {
+  assetMaterials.value = assetMaterials.value.map((item) => item.type === 'image' && item.category === oldCategory
     ? { ...item, category: newCategory }
     : item)
 }
 
 function confirmDeleteCategory(category) {
-  const type = activeType.value
+  if (!isEditableCategory(category)) return
   Modal.confirm({
     title: `删除「${category}」分类？`,
     content: '此分类的素材将移动至「未分类」。',
@@ -528,9 +548,9 @@ function confirmDeleteCategory(category) {
     cancelText: '取消',
     okType: 'danger',
     onOk() {
-      assetMaterialCategories.value[type] = assetMaterialCategories.value[type].filter((name) => name !== category)
-      moveCategoryItems(type, category, uncategorized)
-      if (activeType.value === type && activeCategory.value === category) activeCategory.value = ''
+      assetMaterialCategories.value.image = categories.value.filter((name) => name !== category)
+      moveCategoryItems(category, uncategorized)
+      if (activeCategory.value === category) activeCategory.value = ''
       message.success('已删除分类')
     }
   })
@@ -597,11 +617,13 @@ function confirmDeleteCategory(category) {
 }
 .category-pill:hover { background: #f7f4ff; color: var(--primary-deep); }
 .category-pill.active { background: #f1ecff; color: var(--primary-deep); font-weight: 600; }
+.category-pill .anticon { margin-right: 3px; color: #756292; font-size: 11px; }
 .category-manager { flex: 0 0 auto; color: #63687b; }
 .library-body { padding: 16px 22px 24px; }
 .library-results { min-height: 32px; margin-bottom: 16px; }
 .result-count, .muted { color: #72798e; font-size: 12px; white-space: nowrap; }
-.sort-picker { flex: 0 0 120px; }
+.library-tools { display: flex; align-items: center; gap: 8px; }
+.sort-picker { width: 120px; }
 .batch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .material-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .material-card {
@@ -677,6 +699,11 @@ function confirmDeleteCategory(category) {
   text-overflow: ellipsis;
 }
 .format-label { flex: 1 0 auto; text-align: right; white-space: nowrap; color: #72798e; }
+.material-grid.material-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.material-list .material-card { display: grid; grid-template-columns: 146px minmax(0, 1fr); align-items: center; }
+.material-list .cover-button { aspect-ratio: 16 / 9; }
+.material-list .play-icon { font-size: 22px; }
+.material-list .material-info { padding: 12px 16px; }
 .material-empty { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 285px; }
 .empty-icon { color: var(--primary); background: #f2ecff; border-radius: 15px; padding: 12px; font-size: 23px; line-height: 1; }
 .material-empty h2 { margin: 0; color: #505469; font-size: 15px; font-weight: 600; }
@@ -717,6 +744,7 @@ function confirmDeleteCategory(category) {
 .managed-category-name { flex: 1; display: flex; align-items: center; gap: 8px; }
 .managed-category-name :deep(.anticon) { color: var(--primary); }
 .managed-category-name > span:last-child { overflow-wrap: anywhere; }
+.fixed-category { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #6f6389; }
 @media (max-width: 1200px) {
   .material-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

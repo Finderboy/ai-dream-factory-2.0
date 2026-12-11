@@ -30,7 +30,7 @@
         :role="shelf.id === 'work' ? 'tabpanel' : undefined"
         :aria-labelledby="shelf.id === 'work' ? 'home-shelf-tab-' + mode : undefined"
       >
-        <div class="shelf-filters" role="group" :aria-label="shelf.filterLabel">
+        <div v-if="shelf.filters.length" class="shelf-filters" role="group" :aria-label="shelf.filterLabel">
           <button
             v-for="filter in shelf.filters"
             :key="filter.value"
@@ -40,7 +40,7 @@
           >{{ filter.label }}</button>
         </div>
 
-        <div v-if="shelf.cards.length" class="shelf-carousel">
+        <div v-if="shelf.cards.length" class="shelf-carousel" :class="{ 'shelf-no-filters': !shelf.filters.length }">
           <ul
             :id="'home-' + shelf.id + '-track'"
             :ref="(track) => setTrack(shelf.id, track)"
@@ -99,7 +99,7 @@
           <UserOutlined v-if="shelf.id === 'role'" aria-hidden="true" />
           <VideoCameraOutlined v-else aria-hidden="true" />
           <span>{{ shelf.emptyLabel }}</span>
-          <button type="button" @click="setFilter(shelf.id, '')">查看全部</button>
+          <button v-if="shelf.value" type="button" @click="setFilter(shelf.id, '')">查看全部</button>
         </div>
       </div>
     </section>
@@ -110,29 +110,26 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ArrowUpOutlined, LeftOutlined, PlayCircleFilled, RightOutlined, UserOutlined, VideoCameraOutlined } from '@ant-design/icons-vue'
 import { assetRoleCategories, publicAssetRoles } from '../data/assetStore'
-import { createTasks, taskStatusMap, videoCategories, videos } from '../data/mock'
+import { completedCreationVideos, creationTasks, generatedVideos } from '../data/creationWorkspace'
+import { createTasks, taskStatusMap, videos } from '../data/mock'
 
-const workTabs = [
-  { id: 'tasks', label: '我的 AI 任务', count: createTasks.length },
-  { id: 'works', label: '我的 AI 作品集', count: videos.length }
-]
+const workTabs = computed(() => [
+  { id: 'tasks', label: '我的 AI 任务', count: creationTasks.value.length },
+  { id: 'works', label: '我的 AI 作品集', count: videos.length + generatedVideos.value.length }
+])
+const taskLabel = (status) => status === 'running' ? '生成中' : taskStatusMap[status].text
 const allFilter = { value: '', label: '全部' }
 const taskFilters = [
   allFilter,
-  ...Object.entries(taskStatusMap).map(([value, { text }]) => ({ value, label: text }))
-]
-const workFilters = [
-  allFilter,
-  ...videoCategories.filter((label) => label !== '全部').map((label) => ({ value: label, label }))
+  ...Object.keys(taskStatusMap).map((value) => ({ value, label: taskLabel(value) }))
 ]
 const roleFilters = [
   allFilter,
   ...['青年女性', '中年女性', '老年女性', '青年男性', '中年男性', '老年男性'].map((label) => ({ value: label, label }))
 ]
 
-const mode = ref(workTabs[0].id)
+const mode = ref('tasks')
 const taskFilter = ref('')
-const workFilter = ref('')
 const roleFilter = ref('')
 const tabButtons = []
 const trackElements = new Map()
@@ -143,29 +140,35 @@ const scrollState = reactive({
 let resizeObserver
 
 const coverPath = (id) => `/assets/home/work-${id}.webp`
-const taskCovers = [1, 2, 3, 4, 6, 1]
-const workCovers = new Map(videos.map((video) => [video.id, video.cover]))
-const taskCards = createTasks.map((task, index) => ({
-  id: task.id,
-  title: task.name,
-  badge: taskStatusMap[task.status].text,
-  tone: task.status,
-  filter: task.status,
-  date: task.time,
-  image: coverPath(taskCovers[index] ?? 1),
-  background: workCovers.get(taskCovers[index])
-}))
-const workCards = videos.map((video) => ({
+const seedCoverIds = [1, 2, 3, 4, 6, 1]
+const seedTaskCovers = new Map(createTasks.map(({ id }, index) => [id, seedCoverIds[index]]))
+const taskCards = computed(() => {
+  const results = new Map(completedCreationVideos.value.map((video) => [video.id, video]))
+  return creationTasks.value.map((task) => {
+    const seedCover = seedTaskCovers.get(task.id)
+    const result = results.get(task.videoId)
+    const quality = result?.resolution || result?.quality
+    return {
+      id: task.id,
+      title: task.name,
+      badge: quality === '1080P' ? quality : taskLabel(task.status),
+      tone: quality === '1080P' ? 'high-definition' : task.status,
+      filter: task.status,
+      date: task.time,
+      image: result?.poster || (seedCover ? coverPath(seedCover) : '/assets/home/launch-batch.webp')
+    }
+  })
+})
+const workCards = computed(() => [...generatedVideos.value, ...videos].map((video) => ({
   id: video.id,
   title: video.title,
-  badge: video.quality,
-  tone: 'quality',
-  filter: video.cat,
+  badge: video.resolution || video.quality,
+  tone: (video.resolution || video.quality) === '1080P' ? 'high-definition' : 'quality',
   date: video.date,
   duration: video.duration,
-  image: coverPath(video.id),
+  image: video.poster || coverPath(video.id),
   background: video.cover
-}))
+})))
 const roleCards = computed(() => {
   const categories = new Map(assetRoleCategories.value.map(({ id, label }) => [id, label]))
   return publicAssetRoles.map((role) => ({
@@ -183,19 +186,19 @@ const roleCards = computed(() => {
 
 const shelves = computed(() => {
   const showingWorks = mode.value === 'works'
-  const value = showingWorks ? workFilter.value : taskFilter.value
+  const value = showingWorks ? '' : taskFilter.value
   return [
     {
       id: 'work',
       label: showingWorks ? '我的 AI 作品集' : '我的 AI 任务',
       route: showingWorks ? 'videos' : 'records',
       allLabel: showingWorks ? '查看全部作品' : '查看全部任务',
-      filterLabel: showingWorks ? '作品分类' : '任务状态',
-      filters: showingWorks ? workFilters : taskFilters,
+      filterLabel: '任务状态',
+      filters: showingWorks ? [] : taskFilters,
       value,
       cardAction: showingWorks ? '查看作品' : '任务详情',
-      emptyLabel: showingWorks ? '该分类暂无作品' : '该状态暂无任务',
-      cards: (showingWorks ? workCards : taskCards).filter((card) => !value || card.filter === value)
+      emptyLabel: showingWorks ? '暂无作品' : '该状态暂无任务',
+      cards: showingWorks ? workCards.value : taskCards.value.filter((card) => !value || card.filter === value)
     },
     {
       id: 'role',
@@ -213,7 +216,7 @@ const shelves = computed(() => {
 })
 
 function setFilter(shelfId, value) {
-  const filter = shelfId === 'role' ? roleFilter : mode.value === 'works' ? workFilter : taskFilter
+  const filter = shelfId === 'role' ? roleFilter : taskFilter
   filter.value = value
 }
 
@@ -222,7 +225,7 @@ function navigateTabs(event, index) {
   if (next === undefined) return
 
   event.preventDefault()
-  mode.value = workTabs[next].id
+  mode.value = workTabs.value[next].id
   tabButtons[next]?.focus()
 }
 
@@ -262,7 +265,7 @@ function moveTrack(shelfId, direction) {
   element.scrollBy({ left: direction * (tileWidth + gap) * step, behavior: reduceMotion ? 'auto' : 'smooth' })
 }
 
-watch([mode, taskFilter, workFilter], () => resetScroll('work'), { flush: 'post' })
+watch([mode, taskFilter], () => resetScroll('work'), { flush: 'post' })
 watch(roleFilter, () => resetScroll('role'), { flush: 'post' })
 
 onMounted(() => {
@@ -416,6 +419,8 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
   min-width: 0;
 }
 
+.shelf-no-filters { margin-top: 14px; }
+
 .shelf-track {
   display: grid;
   grid-auto-columns: clamp(150px, calc((100% - 57px) / 5.35), 315px);
@@ -518,6 +523,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 .shelf-tag[data-tone='running'] { background: #5c43b4; }
 .shelf-tag[data-tone='done'] { background: #176b4e; }
 .shelf-tag[data-tone='failed'] { background: #9d3955; }
+.shelf-tag[data-tone='high-definition'] { background: #f4edff; color: #4f329c; font-weight: 750; }
 
 .shelf-cover-action {
   position: absolute;

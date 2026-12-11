@@ -9,7 +9,10 @@
         <div class="launch-copy">
           <h2>{{ item.title }}</h2>
           <p>{{ item.description }}</p>
-          <span class="launch-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+          <div class="launch-actions">
+            <span class="launch-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+            <span v-if="item.upcoming" class="launch-upcoming">更多功能敬请期待</span>
+          </div>
         </div>
       </RouterLink>
     </nav>
@@ -28,32 +31,19 @@ import HomeAssetShelves from '../components/HomeAssetShelves.vue'
 
 const launchItems = [
   {
-    key: 'launch-role',
-    title: 'AI 人物角色定制',
-    description: '上传人物照片，创建专属出镜角色。',
-    to: { name: 'role', query: { action: 'customize' } },
-    image: '/assets/home/launch-role.webp'
-  },
-  {
     key: 'launch-batch',
-    title: '批量 AI 视频创作',
-    description: '配置创作计划，批量生成视频作品。',
-    to: { name: 'batch' },
+    title: 'AI 视频创作',
+    description: '生成提示词，配置场景，批量制作视频。',
+    to: { name: 'prompt', query: { mode: 'generate' } },
     image: '/assets/home/launch-batch.webp'
   },
   {
     key: 'launch-drama',
-    title: 'AI 漫剧',
+    title: 'AI 漫剧创作',
     description: '从剧本出发，组织角色、场景与分镜。',
     to: { name: 'drama-create' },
-    image: '/assets/home/launch-drama.webp'
-  },
-  {
-    key: 'launch-matrix',
-    title: 'AI 矩阵营销',
-    description: '选择成片和账号，创建矩阵发布任务。',
-    to: { name: 'publish' },
-    image: '/assets/home/launch-matrix.webp'
+    image: '/assets/home/launch-drama.webp',
+    upcoming: true
   }
 ]
 </script>
@@ -81,7 +71,7 @@ const launchItems = [
 
 .home-launch-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 21px;
 }
@@ -113,13 +103,6 @@ const launchItems = [
   outline-offset: 3px;
 }
 
-.launch-role {
-  --launch-color: #b35318;
-  --launch-mid: #bb631e;
-  --launch-shadow: #b85a2b42;
-  --launch-glow: #ffd987;
-}
-
 .launch-batch {
   --launch-color: #633dc7;
   --launch-mid: #6b46cb;
@@ -134,13 +117,6 @@ const launchItems = [
   --launch-glow: #a8ccff;
 }
 
-.launch-matrix {
-  --launch-color: #231936;
-  --launch-mid: #211538;
-  --launch-shadow: #36205c4c;
-  --launch-glow: #c986dc;
-}
-
 .launch-art {
   position: absolute;
   z-index: -2;
@@ -152,7 +128,6 @@ const launchItems = [
   transition: transform 230ms ease;
 }
 
-.launch-matrix .launch-art { width: 78%; }
 .home-launch:hover .launch-art { transform: scale(1.04); }
 
 .launch-wash {
@@ -181,12 +156,22 @@ const launchItems = [
 }
 
 .launch-copy p {
-  max-width: min(61%, 178px);
+  max-width: min(64%, 320px);
   margin: 7px 0 14px;
   color: #fff;
   font-size: 12px;
   line-height: 1.55;
   text-shadow: 0 1px 4px #13082f40;
+}
+
+.launch-actions { display: flex; align-items: center; gap: 9px; }
+.launch-upcoming {
+  padding: 4px 8px;
+  border: 1px solid #ffffff45;
+  border-radius: 6px;
+  background: #1919475e;
+  color: #fff;
+  font-size: 11px;
 }
 
 .launch-arrow {
@@ -207,7 +192,7 @@ const launchItems = [
 }
 
 @media (max-width: 1120px) {
-  .home-launch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .home-launch-grid { gap: 12px; }
   .home-launch { min-height: 176px; }
   .launch-art { width: 64%; }
   .launch-copy h2 { font-size: 20px; }
@@ -217,8 +202,7 @@ const launchItems = [
   .home-workspace { padding: 11px 12px 20px; border-radius: 12px; }
   .home-launch-grid { margin-bottom: 17px; gap: 9px; }
   .home-launch { min-height: 136px; border-radius: 10px; }
-  .launch-art,
-  .launch-matrix .launch-art { width: 84%; }
+  .launch-art { width: 84%; }
   .launch-copy { padding: 12px 10px; }
   .launch-copy h2 { font-size: 16px; }
   .launch-copy p { max-width: 72%; margin: 5px 0 8px; font-size: 11px; }

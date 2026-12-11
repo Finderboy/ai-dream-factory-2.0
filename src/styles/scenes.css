@@ -91,15 +91,9 @@
 .scene-summary label { display: block; margin: 0 0 5px; color: #534d68; font-size: 12px; font-weight: 650; }
 .scene-name-field label span, .scene-field-error { color: #bd3b5b; }
 .scene-field-error { margin: 5px 0 0; font-size: 12px; }
-.scene-config-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 9px;
-  margin: 13px 0 16px;
-}
-.scene-config-fields > div { min-width: 0; }
+.scene-duration-field { margin: 13px 0 16px; }
+.scene-duration-field :deep(.ant-input-number) { width: 100%; }
 .scene-config-hint { display: block; margin-top: 4px; color: #756c88; font-size: 11px; }
-.scene-config-fields :deep(.ant-select), .scene-config-fields :deep(.ant-input-number) { width: 100%; }
 
 .summary-metrics { display: grid; gap: 10px; margin-bottom: 13px; }
 .summary-metric { display: flex; gap: 8px; align-items: center; }
@@ -151,6 +145,7 @@
 
 .summary-actions, .scene-prompt-form { display: grid; gap: 8px; }
 .summary-actions { margin-top: 13px; padding-top: 12px; border-top: 1px solid #eeebf4; }
+.summary-save-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .scene-prompt-form label { color: #544a6b; font-size: 13px; font-weight: 650; }
 .scene-prompt-form :deep(.ant-input) { border-radius: 7px; }
 

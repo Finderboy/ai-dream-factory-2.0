@@ -2,7 +2,7 @@
   <section class="home-dashboard" aria-label="工作台概况">
     <section class="dashboard-column" aria-labelledby="home-account-heading">
       <div class="dashboard-heading">
-        <h2 id="home-account-heading">账户概况</h2>
+        <h2 id="home-account-heading">账户概览</h2>
       </div>
       <div class="metric-grid">
         <div v-for="metric in metrics" :key="metric.label" class="metric-tile" :class="metric.tone">
@@ -18,7 +18,7 @@
 
     <section class="dashboard-column" aria-labelledby="home-tasks-heading">
       <div class="dashboard-heading">
-        <h2 id="home-tasks-heading">视频创作</h2>
+        <h2 id="home-tasks-heading">最近生成任务</h2>
         <router-link class="dashboard-link" :to="{ name: 'records' }">创作记录 <RightOutlined aria-hidden="true" /></router-link>
       </div>
       <div class="dashboard-panel activity-scroll">
@@ -29,7 +29,7 @@
               <div class="activity-main">
                 <div class="activity-primary">
                   <strong class="activity-name" :title="task.name">{{ task.name }}</strong>
-                  <span class="activity-status" :class="task.status">{{ taskStatusMap[task.status].text }}</span>
+                  <span class="activity-status" :class="task.status">{{ task.status === 'running' ? '生成中' : taskStatusMap[task.status].text }}</span>
                 </div>
                 <div class="activity-meta">
                   <span>{{ task.role }} · {{ task.size }}</span>
@@ -74,30 +74,47 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import {
   AppstoreOutlined,
   BankOutlined,
   BulbOutlined,
   FileTextOutlined,
-  KeyOutlined,
   RightOutlined,
   SendOutlined,
+  VideoCameraOutlined,
   ThunderboltOutlined,
-  UserOutlined,
-  VideoCameraOutlined
+  UserOutlined
 } from '@ant-design/icons-vue'
-import { accountInfo, accounts, createTasks, editedVideos, publishRecords, taskStatusMap, videos } from '../data/mock'
+import { creationTasks, remainingCreationPoints } from '../data/creationWorkspace'
+import { readDramaProjects } from '../data/dramaWorkspace'
+import { publishRecords, taskStatusMap, videos } from '../data/mock'
 
 const formatCount = (value) => value.toLocaleString('zh-CN')
 const publishedVideos = new Set(publishRecords.filter(({ status }) => status === 'success').map(({ video }) => video))
-const metrics = [
-  { label: '算力余额', value: formatCount(accountInfo.points), icon: ThunderboltOutlined, tone: 'metric-blue' },
-  { label: '发布作品', value: formatCount(publishedVideos.size), icon: SendOutlined, tone: 'metric-violet' },
-  { label: '视频作品', value: formatCount(videos.length + editedVideos.length), icon: VideoCameraOutlined, tone: 'metric-coral' },
-  { label: '授权账号', value: formatCount(accounts.filter(({ status }) => status === '已授权').length), icon: KeyOutlined, tone: 'metric-teal' }
-]
+const seedVideoIds = videos.filter(({ kind }) => kind === 'video').map(({ id }) => String(id))
+const generatedCount = computed(() => new Set([
+  ...seedVideoIds,
+  ...creationTasks.value.filter(({ status, videoId }) => status === 'done' && videoId != null).map(({ videoId }) => String(videoId))
+]).size)
 
-const recentTasks = [...createTasks].sort((first, second) => second.time.localeCompare(first.time))
+function countDramaShots() {
+  try {
+    return readDramaProjects().flatMap(({ episodes }) => episodes).reduce((total, { shots }) => total + shots.length, 0)
+  } catch {
+    return 0
+  }
+}
+
+const dramaShotCount = countDramaShots()
+const metrics = computed(() => [
+  { label: '剩余算力', value: formatCount(remainingCreationPoints.value), icon: ThunderboltOutlined, tone: 'metric-blue' },
+  { label: '已生成 AI 视频', value: formatCount(generatedCount.value), icon: VideoCameraOutlined, tone: 'metric-violet' },
+  { label: 'AI 漫剧分镜总数', value: formatCount(dramaShotCount), icon: FileTextOutlined, tone: 'metric-coral' },
+  { label: '已发布内容', value: formatCount(publishedVideos.size), icon: SendOutlined, tone: 'metric-teal' }
+])
+
+const recentTasks = computed(() => [...creationTasks.value].sort((first, second) => second.time.localeCompare(first.time)))
 
 const workflow = [
   {
@@ -116,21 +133,22 @@ const workflow = [
     ]
   },
   {
-    title: 'AI 提示词',
-    description: '生成提示词或反推可复用模板',
+    title: '提示词智能体',
+    description: '生成场景提示词，或提炼可复用模板',
     icon: BulbOutlined,
     links: [
-      { label: '提示词生成', to: { name: 'prompt', query: { mode: 'generate' } } },
-      { label: '提示词反推', to: { name: 'prompt', query: { mode: 'reverse' } } }
+      { label: '场景提示词智能体', to: { name: 'prompt', query: { mode: 'generate' } } },
+      { label: '提示词提炼智能体', to: { name: 'prompt', query: { mode: 'reverse' } } }
     ]
   },
   {
-    title: 'AI 素材库',
-    description: '归档素材并组合创作场景',
+    title: '场景与批量创作',
+    description: '组合场景素材，创建 AI 视频批量创作任务',
     icon: AppstoreOutlined,
     links: [
       { label: '我的素材库', to: { name: 'material' } },
-      { label: '视频场景', to: { name: 'scene' } }
+      { label: '视频场景', to: { name: 'scene' } },
+      { label: '批量创作任务', to: { name: 'batch' } }
     ]
   }
 ]

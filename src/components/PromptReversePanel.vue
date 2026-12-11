@@ -2,7 +2,7 @@
   <div class="prompt-workspace reverse-workspace">
     <section class="prompt-panel" aria-labelledby="reverse-source-heading">
       <header class="prompt-panel-header">
-        <h2 id="reverse-source-heading"><SwapOutlined aria-hidden="true" /> 已有提示词</h2>
+        <h2 id="reverse-source-heading"><SwapOutlined aria-hidden="true" /> 提示词提炼智能体</h2>
         <a-button size="small" @click="fillExample" :disabled="Boolean(job)">载入示例</a-button>
       </header>
 
@@ -43,9 +43,9 @@
 
         <a-button type="primary" size="large" block html-type="submit" :loading="job?.type === 'reverse'" :disabled="Boolean(job) || remaining <= 0">
           <template #icon><SwapOutlined aria-hidden="true" /></template>
-          {{ job?.type === 'reverse' ? '正在反推模板' : '开始反推模板' }}
+          {{ job?.type === 'reverse' ? '正在提炼模板' : '开始提炼模板' }}
         </a-button>
-        <p v-if="remaining <= 0" class="prompt-hint reverse-quota">今日反推次数已用完，已保存的模板仍可打开和编辑。</p>
+        <p v-if="remaining <= 0" class="prompt-hint reverse-quota">今日提炼次数已用完，已保存的模板仍可打开和编辑。</p>
 
         <div class="reverse-saved">
           <label for="reverse-saved" class="prompt-label">继续编辑已保存的模板</label>
@@ -67,7 +67,7 @@
 
     <section ref="resultPanel" class="prompt-panel reverse-result" aria-labelledby="reverse-result-heading" :aria-busy="Boolean(job)">
       <header class="prompt-panel-header">
-        <h2 id="reverse-result-heading"><FileTextOutlined aria-hidden="true" /> 反推模板</h2>
+        <h2 id="reverse-result-heading"><FileTextOutlined aria-hidden="true" /> 提炼结果</h2>
         <a-button size="small" :disabled="!draft?.body.trim() || Boolean(job)" @click="copyTemplate">
           <template #icon><CopyOutlined aria-hidden="true" /></template>
           复制模板
@@ -80,7 +80,7 @@
           <div class="reverse-art-code"><CodeOutlined /></div>
         </div>
         <h3>提炼可复用的模板</h3>
-        <p>粘贴一份提示词，提取可替换变量和分镜写法。<br />确认草稿后，即可在提示词生成中再次选用。</p>
+        <p>粘贴一份提示词，提取可替换变量和分镜写法。<br />确认草稿后，即可在场景提示词智能体中选用。</p>
       </div>
 
       <div v-else class="prompt-panel-body reverse-editor">
@@ -160,7 +160,7 @@
           <div class="reverse-footer">
             <p class="prompt-hint" aria-live="polite">{{ saveStatus }}</p>
             <div class="reverse-footer-actions">
-              <a-button v-if="draft.id && !isDirty" :disabled="Boolean(job)" @click="useTemplate">用于生成</a-button>
+              <a-button v-if="draft.id && !isDirty" :disabled="Boolean(job)" @click="useTemplate">场景提示词智能体</a-button>
               <a-button type="primary" :disabled="!canSave || Boolean(job)" @click="saveTemplate">
                 <template #icon><SaveOutlined aria-hidden="true" /></template>
                 确认保存
@@ -221,7 +221,7 @@ const isDirty = computed(() => draft.value && JSON.stringify(draft.value) !== sa
 const canSave = computed(() => Boolean(draft.value?.title.trim() && draft.value?.category && draft.value?.body.trim() && isDirty.value))
 const saveStatus = computed(() => {
   if (draft.value?.id && !isDirty.value) return '已保存到模板库'
-  return draft.value?.id ? '有未保存的修改' : '保存后可在提示词生成中选用'
+  return draft.value?.id ? '有未保存的修改' : '保存后可在场景提示词智能体中选用'
 })
 const progressText = computed(() => {
   if (job.value?.type === 'revise') return '正在根据要求调整模板'

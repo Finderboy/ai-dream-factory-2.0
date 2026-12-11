@@ -24,11 +24,11 @@ export function savedRef(key, initialValue) {
   return state
 }
 
-export const assetKnowledgeGroups = savedRef('knowledge', [
+const initialKnowledgeGroups = [
   {
-    id: '1', name: '星耀美妆-产品库', contact: '林妍', phone: '021-5550-0101', shortName: '星耀美妆',
+    id: '1', name: '星耀美妆-产品库',
     productKeywords: '日常护肤\n保湿精华\n滴管精华',
-    introduction: '星耀美妆专注日常护肤，以清晰的成分说明和简明的使用步骤，帮助消费者建立适合自己的护肤习惯。',
+    introduction: '整理星耀美妆的日常护肤产品、成分说明、使用步骤与常见护理场景。',
     qualifications: '按产品归档成分说明、包装标签和可公开的检测材料，供内容制作时核对。',
     sellingPoints: '轻薄质地，适合日常使用。\n滴管设计，便于控制单次用量。\n可搭配品牌保湿系列，构建简单的护理步骤。',
     afterSales: '使用方法和订单问题可通过原购买渠道咨询。反馈包装问题时，可提供订单号和产品照片。',
@@ -36,9 +36,9 @@ export const assetKnowledgeGroups = savedRef('knowledge', [
     updatedAt: '2026-12-08'
   },
   {
-    id: '2', name: '母婴用品-品牌库', contact: '周宁', phone: '021-5550-0102', shortName: '星耀母婴',
+    id: '2', name: '母婴用品-品牌库',
     productKeywords: '母婴用品\n便携收纳\n家庭照护',
-    introduction: '星耀母婴为年轻家庭提供便于收纳、清洁和携带的生活用品，产品覆盖外出和日常照护场景。',
+    introduction: '整理母婴用品的拆装、清洁、收纳说明，覆盖外出和日常照护场景。',
     qualifications: '按产品型号整理材质说明、使用说明和可公开的检验资料。',
     sellingPoints: '拆装简单，日常清洗方便。\n紧凑设计，适合外出携带。',
     afterSales: '配件、清洁和使用问题可联系购买渠道。咨询时可准备产品型号和订单信息。',
@@ -46,16 +46,37 @@ export const assetKnowledgeGroups = savedRef('knowledge', [
     updatedAt: '2026-12-06'
   },
   {
-    id: '3', name: '企业宣传-通用库', contact: '陈晨', phone: '021-5550-0103', shortName: '摘星 AI',
-    productKeywords: 'AI 视频创作\n企业知识库\n批量创作',
-    introduction: '摘星 AI 提供面向企业的视频创作工作台，帮助创作者整理知识、角色和素材，并复用于视频生产流程。',
+    id: '3', name: '企业宣传-通用库',
+    productKeywords: '日常护理\n家庭生活\n品牌故事',
+    introduction: '集中整理星耀生活科技的品牌故事、业务资料和公开案例，供企业宣传时参考。',
     qualifications: '集中归档可公开的企业资质文件和案例授权材料，发布前核对使用范围。',
-    sellingPoints: '通过统一的资产库复用品牌资料。\n支持从提示词和场景出发配置批量创作。',
+    sellingPoints: '覆盖个人护理和母婴生活场景。\n为客户提供清晰的使用说明和售后支持。',
     afterSales: '使用问题可反馈给客服或企业对接人。提交问题时可附页面名称、操作步骤和报错截图。',
-    applications: '企业宣传、新品推广、商品讲解和社交媒体视频制作。',
+    applications: '品牌宣传、产品发布、渠道介绍和客户案例。',
     updatedAt: '2026-12-05'
   }
-])
+]
+
+export const assetKnowledgeGroups = savedRef('knowledge', initialKnowledgeGroups)
+export const assetCompanyProfile = savedRef('company-profile', null)
+
+if (!assetCompanyProfile.value) {
+  const exampleIds = new Set(initialKnowledgeGroups.map(({ id }) => id))
+  const legacyGroups = assetKnowledgeGroups.value.filter(({ shortName }) => typeof shortName === 'string' && shortName.trim())
+  const company = legacyGroups.find(({ id }) => !exampleIds.has(String(id))) ?? legacyGroups[0]
+
+  assetCompanyProfile.value = company ? {
+    name: company.shortName.trim(),
+    contact: String(company.contact ?? '').trim(),
+    phone: String(company.phone ?? '').trim(),
+    introduction: String(company.introduction ?? '').trim()
+  } : {
+    name: '星耀生活科技',
+    contact: '林妍',
+    phone: '021-5550-0101',
+    introduction: '星耀生活科技面向家庭用户提供日常护理和母婴生活用品，关注产品使用体验与日常照护需求。'
+  }
+}
 
 const roleDetails = [
   ['品牌口播', '表达自然、清晰，适合新品发布、品牌故事和日常口播。'],
@@ -100,10 +121,14 @@ for (const id of [...defaultRoleCategoryIds, ...customAssetRoles.value.map((role
 
 export const favoriteAssetRoleIds = savedRef('favorites', ['1'])
 
-export const assetMaterialCategories = savedRef('material-categories', {
-  image: ['产品图', '道具', '场景', '品牌素材', '未分类'],
-  video: ['品牌素材', '场景', '未分类']
-})
+export const fixedImageCategories = Object.freeze(['道具', '场景'])
+
+const initialMaterialCategories = { image: [...fixedImageCategories, '产品图', '品牌素材', '未分类'] }
+export const assetMaterialCategories = savedRef('material-categories', initialMaterialCategories)
+
+const savedImageCategories = assetMaterialCategories.value.image
+const imageCategories = Array.isArray(savedImageCategories) ? savedImageCategories : initialMaterialCategories.image
+assetMaterialCategories.value.image = [...new Set([...fixedImageCategories, ...imageCategories, '未分类'])]
 
 export const assetMaterials = savedRef('materials', [
   { id: 'material-serum', name: '焕亮精华产品主图', type: 'image', category: '产品图', src: '/assets/materials/serum.webp', size: 8444, format: 'WEBP', updatedAt: '2026-12-08' },

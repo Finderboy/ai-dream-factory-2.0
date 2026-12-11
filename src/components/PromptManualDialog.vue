@@ -11,7 +11,7 @@
   >
     <div class="manual-prompt-fields">
       <div class="manual-prompt-field">
-        <label for="manual-prompt-knowledge">知识库组 <small>选填</small></label>
+        <label for="manual-prompt-knowledge">知识库 <small>选填</small></label>
         <a-select
           id="manual-prompt-knowledge"
           v-model:value="knowledgeId"
@@ -23,12 +23,12 @@
         />
       </div>
       <div class="manual-prompt-field">
-        <label for="manual-prompt-category">提示词类别 <small>选填</small></label>
+        <label for="manual-prompt-category">提示词分类 <small>选填</small></label>
         <a-select
           id="manual-prompt-category"
           :value="category"
           :options="categoryOptions"
-          placeholder="请选择提示词类别"
+          placeholder="默认归入自定义视频风格类"
           allow-clear
           @change="changeCategory"
         />
@@ -84,7 +84,7 @@ const knowledgeOptions = computed(() => {
   if (!original || props.knowledgeOptions.some(({ value }) => value === original)) return props.knowledgeOptions
   return [...props.knowledgeOptions, {
     value: original,
-    label: `${props.entry.knowledgeName || '知识库组'}（已移除）`,
+    label: `${props.entry.knowledgeName || '知识库'}（已移除）`,
     disabled: true
   }]
 })
@@ -123,7 +123,7 @@ function save() {
   emit('save', {
     knowledgeId: knowledgeId.value,
     knowledgeName: knowledge?.label || (knowledgeId.value ? props.entry?.knowledgeName : undefined),
-    category: category.value || '',
+    category: category.value || 'custom',
     templateId: templateId.value || '',
     body: body.value.trim()
   })

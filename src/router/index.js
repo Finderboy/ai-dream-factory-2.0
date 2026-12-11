@@ -35,9 +35,9 @@ export const menuGroups = [
     title: 'AI 视频创作',
     icon: 'video',
     children: [
-      { key: 'prompt', title: 'AI 视频提示词', route: '/prompt' },
+      { key: 'prompt', title: '提示词智能体', route: '/prompt' },
       { key: 'scene', title: 'AI 视频场景', route: '/scene' },
-      { key: 'batch', title: '批量创作', route: '/batch' },
+      { key: 'batch', title: 'AI 视频批量创作任务', route: '/batch' },
       { key: 'records', title: 'AI 视频创作记录', route: '/records' }
     ]
   },

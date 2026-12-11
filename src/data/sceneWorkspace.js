@@ -1,6 +1,8 @@
 import { savedRef } from './assetStore'
 import { personalPromptRecords } from './promptWorkspace'
 
+export const defaultSceneDuration = 15
+
 export const videoSceneStatusOptions = [
   { value: 'active', label: '已启用' },
   { value: 'inactive', label: '已停用' },

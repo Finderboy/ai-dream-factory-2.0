@@ -11,20 +11,16 @@
         </template>
         <div v-if="kind.key === activeKind" class="library-card">
           <div class="library-toolbar">
-            <div v-if="kind.key === 'video'" class="plan-filter-field">
-              <label for="video-creation-plan">创作计划</label>
-              <a-select
-                id="video-creation-plan"
-                v-model:value="activePlan"
-                class="plan-filter"
-                :options="planOptions"
-                option-filter-prop="label"
-                show-search
-              />
+            <div v-if="kind.key === 'video'" class="folder-filter-field">
+              <label for="video-folder-filter">视频文件夹</label>
+              <a-select id="video-folder-filter" class="folder-filter" :value="activeFolder" :options="folderOptions"
+                option-filter-prop="label" show-search @change="switchFolder" />
+              <a-button @click="openFolderEditor"><PlusOutlined aria-hidden="true" /> 新建文件夹</a-button>
             </div>
             <h2 v-else class="drama-library-title">漫剧作品</h2>
             <div class="library-toolbar-actions">
               <a-input-search v-model:value="keywords[kind.key]" class="video-search" :placeholder="kind.searchLabel" :aria-label="kind.searchLabel" allow-clear />
+              <VideoViewToggle v-model="viewMode" />
               <a-dropdown>
                 <a-button type="primary">批量发布 <DownOutlined /></a-button>
                 <template #overlay>
@@ -37,13 +33,13 @@
             </div>
           </div>
 
-          <!-- 视频卡片 -->
-          <div class="video-grid">
-            <div v-for="v in filteredVideos" :key="v.id" class="video-card">
+          <ul v-if="filteredVideos.length" class="video-grid" :class="{ 'video-list': viewMode === 'list' }">
+            <li v-for="v in filteredVideos" :key="v.id" class="video-card">
               <div class="vc-wrap">
                 <VideoCover :cover="v.poster ? `url(${v.poster}) center / cover` : v.cover" :emoji="v.poster ? '' : v.emoji"
                   :duration="kind.key === 'video' ? v.duration : ''"
-                  :badge="kind.key === 'drama' ? `${episodeCount(v)} 集` : v.sample ? '示例成片' : v.quality" @click="openVideo(v)" />
+                  :badge="kind.key === 'drama' ? `${episodeCount(v)} 集` : v.resolution || v.quality"
+                  :label="`${kind.key === 'drama' ? '查看分集' : '播放'} ${v.title}`" @click="openVideo(v)" />
                 <button type="button" class="vc-check" :aria-label="'选择 ' + v.title" :aria-pressed="selected.includes(v.id)" @click.stop="toggleSelect(v.id)">
                   <CheckOutlined v-if="selected.includes(v.id)" aria-hidden="true" />
                 </button>
@@ -51,15 +47,15 @@
               <div class="card-body">
                 <div class="vb-title">{{ v.title }}</div>
                 <div class="vb-meta">
-                  <a-tag v-if="kind.key === 'video'" class="vb-plan" :title="videoPlanName(v)">{{ videoPlanName(v) }}</a-tag>
-                  <span v-else class="vb-date">全剧 {{ v.duration }}</span>
+                  <a-tag v-if="kind.key === 'video'" class="vb-folder" :title="videoFolderName(v.folderId)">{{ videoFolderName(v.folderId) }}</a-tag>
+                  <span v-else class="vb-date">{{ episodeCount(v) }} 集 · {{ v.duration }}</span>
                   <span class="vb-date">{{ v.date }}</span>
                 </div>
                 <div class="vb-actions">
                   <a-button type="link" size="small" @click="openVideo(v)">{{ kind.key === 'drama' ? '查看分集' : '播放' }}</a-button>
                   <a-button type="link" size="small" @click="publish(v)">发布</a-button>
                   <a-dropdown>
-                    <a-button type="text" size="small"><EllipsisOutlined /></a-button>
+                    <a-button type="text" size="small" :aria-label="'更多操作 ' + v.title"><EllipsisOutlined /></a-button>
                     <template #overlay>
                       <a-menu>
                         <a-menu-item @click="message.info('演示：重命名')">重命名</a-menu-item>
@@ -71,20 +67,26 @@
                   </a-dropdown>
                 </div>
               </div>
-            </div>
-          </div>
-          <a-empty v-if="!filteredVideos.length" :description="kind.key === 'drama' ? '暂无匹配的漫剧作品' : '暂无符合条件的 AI 视频'" class="empty" />
+            </li>
+          </ul>
+          <a-empty v-else :description="kind.key === 'drama' ? '暂无匹配的漫剧作品' : '暂无符合条件的 AI 视频'" class="empty" />
         </div>
       </a-tab-pane>
     </a-tabs>
+
+    <a-modal v-model:open="folderEditorOpen" title="新建视频文件夹" ok-text="创建文件夹" cancel-text="取消"
+      :ok-button-props="{ disabled: !folderDraft.trim() }" @ok="saveFolder">
+      <label class="folder-name-label" for="video-folder-name">文件夹名称</label>
+      <a-input id="video-folder-name" v-model:value="folderDraft" :maxlength="40" placeholder="例如：卡式炉视频" @press-enter="saveFolder" />
+    </a-modal>
 
     <!-- 播放与分集预览 -->
     <a-modal v-model:open="playVisible" :title="playVideo?.title" width="720px" :footer="null" destroy-on-close @cancel="clearVideoFocus">
       <div class="player">
         <video v-if="playVideo?.sampleSrc" :key="playVideo.id" class="sample-player" :src="playVideo.sampleSrc"
           :poster="playVideo.poster" :aria-label="playVideo.title" controls playsinline preload="metadata" />
-        <div v-else class="player-screen" :style="{ background: playVideo?.cover }">
-          <span>{{ playVideo?.emoji }}</span>
+        <div v-else class="player-screen" :style="{ background: playVideo?.poster ? `url(${playVideo.poster}) center / cover` : playVideo?.cover }">
+          <span v-if="!playVideo?.poster">{{ playVideo?.emoji }}</span>
           <div class="player-play">▶</div>
           <span v-if="playIsDrama" class="player-episode">第 {{ currentEpisode }} 集</span>
         </div>
@@ -94,14 +96,14 @@
         </div>
         <div v-else-if="playVideo?.sample" class="player-info sample-info">
           <div>
-            <div><strong>示例成片</strong> · 创作配置 {{ playVideo.size }} / {{ playVideo.duration }}</div>
-            <div class="pi-sub">{{ playVideo.date }} · 视频为原型预览素材</div>
+            <div><strong>{{ playVideo.resolution || playVideo.quality }}</strong> · {{ playVideo.size }} · {{ playVideo.duration }}</div>
+            <div class="pi-sub">{{ playVideo.date }} · 原型预览素材</div>
           </div>
           <a-button v-if="playVideo.taskId" type="link" size="small" @click="openSourceTask(playVideo)">查看创作记录</a-button>
         </div>
         <div v-else class="player-info">
           <div><strong>{{ playVideo?.title }}</strong> · {{ playVideo?.quality }} · {{ playVideo?.duration }}</div>
-          <div class="pi-sub">{{ videoPlanName(playVideo) }} · 生成于 {{ playVideo?.date }}</div>
+          <div class="pi-sub">{{ videoFolderName(playVideo?.folderId) }} · 生成于 {{ playVideo?.date }}</div>
         </div>
       </div>
       <section v-if="playIsDrama" class="chapters" aria-labelledby="work-episodes-title">
@@ -126,16 +128,27 @@ import {
   DownOutlined,
   EllipsisOutlined,
   PlaySquareOutlined,
+  PlusOutlined,
   VideoCameraOutlined
 } from '@ant-design/icons-vue'
 import PageHeader from '../components/PageHeader.vue'
 import VideoCover from '../components/VideoCover.vue'
+import VideoViewToggle from '../components/VideoViewToggle.vue'
 import { videos as seedVideos } from '../data/mock'
-import { creationPlans, generatedVideos, removeGeneratedVideo } from '../data/creationWorkspace'
+import { generatedVideos, removeGeneratedVideo } from '../data/creationWorkspace'
+import { createVideoFolder, uncategorizedVideoFolder, videoFolderName, videoFolders } from '../data/videoFolders'
 
 const router = useRouter()
 const route = useRoute()
-const sampleCatalog = ref([...seedVideos])
+const samplePosters = {
+  1: '/assets/materials/cosmetics.webp',
+  2: '/assets/materials/serum.webp',
+  3: '/assets/materials/interior.webp',
+  4: '/assets/materials/office.webp',
+  5: '/assets/drama/urban-film.jpg',
+  6: '/assets/drama/autumn-path.jpg'
+}
+const sampleCatalog = ref(seedVideos.map((video) => ({ ...video, poster: samplePosters[video.id] })))
 const videos = computed(() => [...generatedVideos.value, ...sampleCatalog.value])
 const videoKinds = [
   { key: 'video', label: 'AI 视频', searchLabel: '搜索 AI 视频', icon: VideoCameraOutlined },
@@ -151,26 +164,42 @@ function episodeCount(video) {
   return video.episodeTitles?.length || video.chapters || 1
 }
 
-const allPlans = '__all__'
-const unassignedPlan = '__unassigned__'
-const unassignedPlanLabel = '未关联创作计划'
-const activePlan = ref(allPlans)
-const planNamesById = computed(() => new Map(creationPlans.value.map(({ id, name }) => [String(id), name])))
-const planOptions = computed(() => [
-  { value: allPlans, label: '全部创作计划' },
-  ...Array.from(planNamesById.value, ([value, label]) => ({ value, label })),
-  { value: unassignedPlan, label: unassignedPlanLabel }
+const allFolders = 'all'
+const folderOptions = computed(() => [
+  { value: allFolders, label: '全部视频' },
+  { value: uncategorizedVideoFolder, label: '未分类' },
+  ...videoFolders.value.map(({ id, name }) => ({ value: id, label: name }))
 ])
+const activeFolder = computed(() => folderOptions.value.some(({ value }) => value === route.query.folder)
+  ? route.query.folder
+  : allFolders)
+const videoFolder = (video) => videoFolders.value.some(({ id }) => id === video.folderId)
+  ? video.folderId
+  : uncategorizedVideoFolder
 
-function videoPlanId(video) {
-  const planId = String(video?.planId ?? '')
-  return planNamesById.value.has(planId) ? planId : unassignedPlan
+function switchFolder(folder) {
+  router.replace({ query: { ...route.query, folder: folder === allFolders ? undefined : folder } })
 }
 
-function videoPlanName(video) {
-  return planNamesById.value.get(videoPlanId(video)) ?? unassignedPlanLabel
+const folderDraft = ref('')
+const folderEditorOpen = ref(false)
+function openFolderEditor() {
+  folderDraft.value = ''
+  folderEditorOpen.value = true
 }
 
+function saveFolder() {
+  if (!folderDraft.value.trim()) return
+  const folder = createVideoFolder(folderDraft.value)
+  if (!folder) {
+    message.warning('「未分类」为默认文件夹，请使用其他名称')
+    return
+  }
+  switchFolder(folder.id)
+  folderEditorOpen.value = false
+}
+
+const viewMode = ref('cards')
 const keywords = reactive({ video: '', drama: '' })
 const focusedVideo = computed(() => typeof route.query.focus === 'string'
   ? videos.value.find(({ id }) => String(id) === route.query.focus)
@@ -188,7 +217,7 @@ const selected = ref([])
 const filteredVideos = computed(() => {
   const search = keywords[activeKind.value].trim().toLowerCase()
   return kindVideos.value.filter((video) =>
-    (activeKind.value === 'drama' || activePlan.value === allPlans || videoPlanId(video) === activePlan.value)
+    (activeKind.value === 'drama' || activeFolder.value === allFolders || videoFolder(video) === activeFolder.value)
     && video.title.toLowerCase().includes(search)
   )
 })
@@ -198,7 +227,7 @@ function switchKind(kind) {
 }
 
 watch(activeKind, () => { selected.value = [] })
-watch(activePlan, () => {
+watch(filteredVideos, () => {
   const visibleIds = new Set(filteredVideos.value.map(({ id }) => id))
   selected.value = selected.value.filter((id) => visibleIds.has(id))
 })
@@ -240,12 +269,13 @@ const removeVideo = (id) => {
 .library-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px 24px; }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
 .drama-library-title { margin: 0; font-size: 15px; font-weight: 650; }
-.plan-filter-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.plan-filter-field label { flex-shrink: 0; color: var(--text-sub); font-size: 12px; }
-.plan-filter { width: min(100%, 224px); }
+.folder-filter-field { display: flex; align-items: center; gap: 8px; }
+.folder-filter-field label { color: var(--text-sub); font-size: 12px; }
+.folder-filter { width: 160px; }
+.folder-name-label { display: block; margin: 8px 0 6px; color: var(--text-main); font-size: 13px; }
 .library-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .video-search { width: min(100%, 200px); }
-.video-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.video-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .video-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; transition: box-shadow 0.2s, transform 0.2s; }
 .video-card:hover { box-shadow: 0 8px 22px rgba(30, 20, 80, 0.1); transform: translateY(-2px); }
 .vc-wrap { position: relative; }
@@ -255,10 +285,15 @@ const removeVideo = (id) => {
 .card-body { padding: 10px 12px 12px; }
 .vb-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vb-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.vb-plan { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: var(--primary-deep); background: #f3efff; border-color: #e6ddff; }
+.vb-folder { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: var(--primary-deep); background: #f3efff; border-color: #e6ddff; }
 .vb-date { flex-shrink: 0; font-size: 10px; color: var(--text-sub); }
 .vb-actions { display: flex; align-items: center; gap: 0; margin: 6px -8px -6px; }
 .vb-actions .ant-btn { font-size: 12px; padding: 0 8px; }
+.video-grid.video-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.video-list .video-card { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: stretch; }
+.video-list .card-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 10px 20px; }
+.video-list .vb-meta { margin: 0; }
+.video-list .vb-actions { margin: 0; }
 .empty { padding: 60px 0; }
 
 .player-screen { position: relative; height: 340px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 110px; }

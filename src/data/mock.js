@@ -10,9 +10,9 @@ export const accountInfo = {
 }
 
 export const quickEntries = [
-  { key: 'prompt', title: '提示词生成', desc: 'AI 对话式生成视频提示词', icon: 'bulb', route: '/prompt', color: '#ffb457' },
+  { key: 'prompt', title: '场景提示词智能体', desc: 'AI 对话式生成视频提示词', icon: 'bulb', route: '/prompt', color: '#ffb457' },
   { key: 'scene', title: '视频场景', desc: '配置角色 / 图片 / 提示词', icon: 'scene', route: '/scene', color: '#9b7bff' },
-  { key: 'batch', title: '批量创作', desc: '按计划批量生成视频', icon: 'thunderbolt', route: '/batch', color: '#ff7a9c' },
+  { key: 'batch', title: 'AI 视频批量创作任务', desc: '按场景设置比例和模型', icon: 'thunderbolt', route: '/batch', color: '#ff7a9c' },
   { key: 'publish', title: '发布任务', desc: '多账号矩阵一键发布', icon: 'rocket', route: '/publish', color: '#4fc3a1' }
 ]
 
@@ -44,14 +44,8 @@ export const scenePresets = [
   { id: 4, name: '自然风光·剧情演绎', cover: 'linear-gradient(135deg,#dcf0e4,#a9d8bc)', emoji: '🏞️' }
 ]
 
-export const createPlans = [
-  { id: 1, name: '12月美妆新品推广计划', total: 120, done: 86, status: '进行中' },
-  { id: 2, name: '双旦母婴用品种草', total: 80, done: 80, status: '已完成' },
-  { id: 3, name: '企业品牌宣传片系列', total: 30, done: 12, status: '进行中' }
-]
-
 export const taskStatusMap = {
-  running: { text: '创作中', color: 'processing' },
+  running: { text: '生成中', color: 'processing' },
   queued: { text: '排队中', color: 'default' },
   done: { text: '已完成', color: 'success' },
   failed: { text: '失败', color: 'error' }
@@ -116,7 +110,7 @@ export const publishStatusMap = {
 export const flowSteps = [
   { title: '提示词', desc: '生成或提炼', route: '/prompt' },
   { title: '视频场景', desc: '选角色/图片', route: '/scene' },
-  { title: '批量创作', desc: '按计划生成', route: '/batch' },
+  { title: 'AI 视频批量创作任务', desc: '提交生成任务', route: '/batch' },
   { title: '创作记录', desc: '查看进度', route: '/records' },
   { title: '视频集', desc: '1080P成片', route: '/videos' },
   { title: '发布任务', desc: '矩阵分发', route: '/publish' }
