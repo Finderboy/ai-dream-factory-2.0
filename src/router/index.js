@@ -27,7 +27,7 @@ export const menuGroups = [
       { key: 'knowledge', title: '企业知识库', route: '/knowledge' },
       { key: 'role', title: 'AI 角色', route: '/role' },
       { key: 'material', title: '我的素材库', route: '/material' },
-      { key: 'template', title: '视频模版', route: '/template', component: null }
+      // { key: 'template', title: '视频模版', route: '/template', component: null }
     ]
   },
   {
